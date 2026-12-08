@@ -998,18 +998,35 @@ app.post('/api/admin/site-support', requireAdmin, async (req, res) => {
   if (mongoose.connection.readyState !== 1) {
     return res.status(503).json({ error: mongoUnavailableMessage() });
   }
-  const supportNumber = normalizeIndianMobileNumber(req.body?.supportNumber);
-  const whatsappNumber = normalizeIndianMobileNumber(req.body?.whatsappNumber);
-  if (!supportNumber || !whatsappNumber) {
-    return res.status(400).json({ error: 'Dono fields mein valid 10-digit Indian mobile number dalein.' });
+  const updates = {};
+  if (Object.prototype.hasOwnProperty.call(req.body || {}, 'supportNumber')) {
+    const supportNumber = normalizeIndianMobileNumber(req.body.supportNumber);
+    if (!supportNumber) {
+      return res.status(400).json({ error: 'Support ke liye valid 10-digit Indian mobile number dalein.' });
+    }
+    updates.supportNumber = supportNumber;
+  }
+  if (Object.prototype.hasOwnProperty.call(req.body || {}, 'whatsappNumber')) {
+    const whatsappNumber = normalizeIndianMobileNumber(req.body.whatsappNumber);
+    if (!whatsappNumber) {
+      return res.status(400).json({ error: 'WhatsApp ke liye valid 10-digit Indian mobile number dalein.' });
+    }
+    updates.whatsappNumber = whatsappNumber;
+  }
+  if (!Object.keys(updates).length) {
+    return res.status(400).json({ error: 'Kam se kam ek number update karein.' });
   }
   try {
     const settings = await SiteSettings.findByIdAndUpdate(
       'support-contact',
-      { $set: { supportNumber, whatsappNumber } },
+      { $set: updates },
       { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
     ).lean();
-    res.json({ message: 'Support aur WhatsApp numbers save ho gaye.', supportNumber: settings.supportNumber, whatsappNumber: settings.whatsappNumber });
+    res.json({
+      message: 'Contact number update ho gaya.',
+      supportNumber: settings.supportNumber,
+      whatsappNumber: settings.whatsappNumber
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
