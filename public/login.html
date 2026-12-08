@@ -128,7 +128,6 @@
         <p class="brand-tagline">WELCOME TO KHILADIADDA24</p>
         <h2 class="welcome-back">Login or register</h2>
         <p class="security-note">Naye player? Mobile verify karke account banayein.</p>
-        <p class="security-note"><code>sudo delete web service khiladiadda24</code></p>
       </div>
       <p class="form-hint" id="formHint" hidden></p>
       <nav class="login-modes" aria-label="Login type">
@@ -219,7 +218,11 @@
 
     async function readResponse(res) {
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'Request complete nahi hui. Dobara try karein.');
+      if (!res.ok) {
+        const error = new Error(data.error || 'Request complete nahi hui. Dobara try karein.');
+        error.status = res.status;
+        throw error;
+      }
       return data;
     }
 
@@ -268,7 +271,11 @@
         otpInput.focus();
         setMessage(testLogin ? 'Test OTP upar diya gaya hai.' : 'SMS mein aaye OTP ko yahan dalein.');
       } catch (error) {
-        showRequestError(error);
+        if (error && error.status === 503) {
+          setMessage('OTP abhi bheja nahi ja saka. Kripya thodi der baad dobara koshish karein.', true);
+        } else {
+          showRequestError(error);
+        }
         updateOtpButtons();
       }
     }
