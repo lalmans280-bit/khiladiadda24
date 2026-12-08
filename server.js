@@ -75,6 +75,9 @@ const memoryStore = {
 
 let siteAnnouncementText = 'Welcome to khiladiadda24.com';
 const defaultSupportContacts = { supportNumber: '79557295', whatsappNumber: '79557295' };
+const DEPOSIT_UPI_CACHE_TTL_MS = 10000;
+let cachedDepositUpiId = null;
+let depositUpiCacheExpiresAt = 0;
 
 const ADMIN_PHONES = new Set(['7828189494', '917828189494', '07828189494']);
 const PRIMARY_ADMIN_PHONE = '7828189494';
@@ -1058,6 +1061,8 @@ app.post('/api/admin/deposit-upi', requireAdmin, async (req, res) => {
       { $set: { depositUpiId } },
       { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
     );
+    cachedDepositUpiId = depositUpiId;
+    depositUpiCacheExpiresAt = Date.now() + DEPOSIT_UPI_CACHE_TTL_MS;
     res.json({ message: 'Deposit UPI ID save ho gaya.', depositUpiId });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -3032,6 +3037,18 @@ app.post('/api/matches/cancel', requireUser, async (req, res) => {
 
 // ================= WALLET & PAYMENT ROUTES ================= //
 
+async function getDepositUpiId() {
+  if (cachedDepositUpiId !== null && Date.now() < depositUpiCacheExpiresAt) {
+    return cachedDepositUpiId;
+  }
+  const settings = mongoose.connection.readyState === 1
+    ? await SiteSettings.findById('support-contact').select('depositUpiId').lean()
+    : null;
+  cachedDepositUpiId = String(settings?.depositUpiId || process.env.ADMIN_UPI_ID || '').trim();
+  depositUpiCacheExpiresAt = Date.now() + DEPOSIT_UPI_CACHE_TTL_MS;
+  return cachedDepositUpiId;
+}
+
 app.get('/api/wallet/generate-qr', requireUser, async (req, res) => {
   const { amount } = req.query;
   const depositAmount = Number(amount);
@@ -3039,10 +3056,7 @@ app.get('/api/wallet/generate-qr', requireUser, async (req, res) => {
     return res.status(400).json({ error: `Minimum deposit ₹${MINIMUM_DEPOSIT_AMOUNT} hai` });
   }
   try {
-    const settings = mongoose.connection.readyState === 1
-      ? await SiteSettings.findById('support-contact').select('depositUpiId').lean()
-      : null;
-    const adminUPI = String(settings?.depositUpiId || process.env.ADMIN_UPI_ID || '').trim();
+    const adminUPI = await getDepositUpiId();
     if (!adminUPI) return res.status(503).json({ error: 'Admin UPI ID configure nahi hai' });
     const payeeName = 'KhiladiAdda24.com';
     const upiUrl = `upi://pay?${new URLSearchParams({ pa: adminUPI, pn: payeeName, am: String(depositAmount), cu: 'INR' })}`;
