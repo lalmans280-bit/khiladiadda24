@@ -726,7 +726,32 @@
         await loadOpen();
       }catch(error){showError(error)}
     });
-    el('qrForm').addEventListener('submit',async event=>{event.preventDefault();const amount=Number(el('depositAmount').value);if(!Number.isInteger(amount)||amount<50)return notify('Deposit minimum ₹50 hai.',true);try{const data=await api(`/api/wallet/generate-qr?amount=${encodeURIComponent(amount)}`);el('qrArea').dataset.upiUrl=data.upiUrl||'';el('qrArea').innerHTML=`<img class="qr" src="${data.qrImage}" alt="UPI payment QR"><p class="muted">UPI app se pay karein ya QR download karke scan karein. Balance approval ke baad credit hoga.</p>`;el('depositForm').hidden=false;el('depositForm').dataset.amount=amount;notify('Payment options ready hain.')}catch(error){showError(error)}});
+    el('qrForm').addEventListener('submit',async event=>{
+      event.preventDefault();
+      const amount=Number(el('depositAmount').value);
+      if(!Number.isInteger(amount)||amount<50)return notify('Deposit minimum ₹50 hai.',true);
+      try{
+        const data=await api(`/api/wallet/generate-qr?amount=${encodeURIComponent(amount)}`);
+        const upiLink=new URL(data.upiUrl);
+        if(upiLink.protocol!=='upi:'||upiLink.hostname!=='pay')throw new Error('UPI app link nahi mila.');
+        el('qrArea').dataset.upiUrl=upiLink.href;
+        const openUpi=document.createElement('a');
+        openUpi.className='btn green';
+        openUpi.href=upiLink.href;
+        openUpi.textContent='Mobile par UPI app kholein';
+        const qrImage=document.createElement('img');
+        qrImage.className='qr';
+        qrImage.src=data.qrImage;
+        qrImage.alt='UPI payment QR';
+        const note=document.createElement('p');
+        note.className='muted';
+        note.textContent='UPI app na khule to QR code ko doosre phone se scan karein. Balance approval ke baad credit hoga.';
+        el('qrArea').replaceChildren(openUpi,qrImage,note);
+        el('depositForm').hidden=false;
+        el('depositForm').dataset.amount=amount;
+        notify('Payment options ready hain.');
+      }catch(error){showError(error)}
+    });
     el('depositForm').addEventListener('submit',async event=>{event.preventDefault();const form=event.currentTarget,body=new FormData(form);body.set('amount',form.dataset.amount);try{const data=await api('/api/wallet/submit-deposit',{method:'POST',body});form.reset();form.hidden=true;el('qrArea').replaceChildren();notify(data.message)}catch(error){showError(error)}});
     el('withdrawForm').addEventListener('submit',async event=>{event.preventDefault();if(!kycApproved)return notify('Aadhaar KYC approve hone ke baad hi withdrawal kar sakte hain.',true);const form=event.currentTarget,amount=Number(form.elements.amount.value);if(!Number.isInteger(amount)||amount<500)return notify('Withdrawal minimum ₹500 hai.',true);try{const data=await api('/api/wallet/withdraw',{method:'POST',body:JSON.stringify({amount,upiId:form.elements.upiId.value.trim()})});form.reset();notify(data.message);await refresh()}catch(error){showError(error)}});
     el('kycForm').addEventListener('submit',async event=>{event.preventDefault();const form=event.currentTarget,number=form.elements.aadhaarNumber.value.replace(/\s/g,'');if(!/^\d{12}$/.test(number))return notify('12 digit Aadhaar number dalein.',true);const body=new FormData(form);body.set('aadhaarNumber',number);try{const data=await api('/api/kyc/submit',{method:'POST',body});form.reset();notify(data.message);await loadKyc()}catch(error){showError(error)}});
@@ -767,3 +792,4 @@
     new MutationObserver(setWinLabels).observe(document.body, { childList: true, subtree: true });
   </script>
 </body>
+5
