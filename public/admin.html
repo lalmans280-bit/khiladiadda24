@@ -574,7 +574,7 @@
               <td>₹${d.amount}</td>
               <td><b>${d.utrNumber}</b></td>
               <td><a href="/api/admin/uploads/${encodeURIComponent((d.screenshot || '').split('/').pop())}" target="_blank">Screenshot</a></td>
-              <td><button onclick="approveDep('${d._id}')">Approve Balance</button></td>
+              <td><button onclick="approveDep('${d._id}')">Approve Balance</button> <button class="danger" onclick="cancelDep('${d._id}')">Reject / Cancel</button></td>
             </tr>
           `;
         });
@@ -1399,6 +1399,24 @@
       });
       alert('Approved');
       location.reload();
+    }
+
+    async function cancelDep(id) {
+      if (!confirm('Is deposit request ko reject/cancel karein? Isse wallet balance add nahi hoga.')) return;
+      const rejectionReason = prompt('Reject karne ka reason (optional):');
+      if (rejectionReason === null) return;
+      const res = await adminFetch('/api/admin/cancel-deposit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ depositId: id, rejectionReason })
+      });
+      const data = await res.json();
+      alert(data.message || data.error || 'Deposit request update nahi ho saki.');
+      if (res.ok) {
+        loadData();
+        loadUsers();
+        loadHistory();
+      }
     }
 
     async function resolveMatchDecision(matchId, prefix = '') {
