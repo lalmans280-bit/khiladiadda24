@@ -16,3 +16,5 @@ services:
         sync: false
       - key: API_KING_API_KEY
         sync: false
+      - key: TWO_FACTOR_API_KEY
+        sync: false
