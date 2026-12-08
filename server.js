@@ -7,6 +7,7 @@ const os = require('os');
 const fs = require('fs');
 const crypto = require('crypto');
 const multer = require('multer');
+const QRCode = require('qrcode');
 const axios = require('axios');
 const { sendTwoFactorOtp } = require('./lib/twofactor');
 const jwt = require('jsonwebtoken');
@@ -1014,6 +1015,38 @@ app.post('/api/admin/site-support', requireAdmin, async (req, res) => {
       { $set: { supportNumber, whatsappNumber } },
       { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
     ).lean();
+app.get('/api/admin/deposit-upi', requireAdmin, async (req, res) => {
+  if (mongoose.connection.readyState !== 1) {
+    return res.status(503).json({ error: mongoUnavailableMessage() });
+  }
+  try {
+    const settings = await SiteSettings.findById('support-contact').select('depositUpiId').lean();
+    res.json({ depositUpiId: settings?.depositUpiId || process.env.ADMIN_UPI_ID || '' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/admin/deposit-upi', requireAdmin, async (req, res) => {
+  if (mongoose.connection.readyState !== 1) {
+    return res.status(503).json({ error: mongoUnavailableMessage() });
+  }
+  const depositUpiId = String(req.body?.depositUpiId || '').trim();
+  if (!/^[a-zA-Z0-9._-]{2,100}@[a-zA-Z0-9.-]{2,100}$/.test(depositUpiId)) {
+    return res.status(400).json({ error: 'Valid UPI ID dalein, jaise name@bank.' });
+  }
+  try {
+    await SiteSettings.findByIdAndUpdate(
+      'support-contact',
+      { $set: { depositUpiId } },
+      { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
+    );
+    res.json({ message: 'Deposit UPI ID save ho gaya.', depositUpiId });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
     res.json({ message: 'Support aur WhatsApp numbers save ho gaye.', supportNumber: settings.supportNumber, whatsappNumber: settings.whatsappNumber });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -2999,6 +3032,27 @@ app.post('/api/matches/cancel', requireUser, async (req, res) => {
 // ================= WALLET & PAYMENT ROUTES ================= //
 
 app.post('/api/wallet/submit-deposit', requireUser, persistUploads(upload.single('screenshot')), async (req, res) => {
+app.get('/api/wallet/generate-qr', requireUser, async (req, res) => {
+  const { amount } = req.query;
+  const depositAmount = Number(amount);
+  if (!Number.isInteger(depositAmount) || depositAmount < MINIMUM_DEPOSIT_AMOUNT || depositAmount > 1000000) {
+    return res.status(400).json({ error: `Minimum deposit ₹${MINIMUM_DEPOSIT_AMOUNT} hai` });
+  }
+  try {
+    const settings = mongoose.connection.readyState === 1
+      ? await SiteSettings.findById('support-contact').select('depositUpiId').lean()
+      : null;
+    const adminUPI = String(settings?.depositUpiId || process.env.ADMIN_UPI_ID || '').trim();
+    if (!adminUPI) return res.status(503).json({ error: 'Admin UPI ID configure nahi hai' });
+    const payeeName = 'KhiladiAdda24.com';
+    const upiUrl = `upi://pay?${new URLSearchParams({ pa: adminUPI, pn: payeeName, am: String(depositAmount), cu: 'INR' })}`;
+    const qrImage = await QRCode.toDataURL(upiUrl);
+    res.json({ qrImage, upiUrl });
+  } catch (err) {
+    res.status(500).json({ error: 'QR generate fail hua' });
+  }
+});
+
   const { amount, utrNumber } = req.body;
   const userId = req.auth.userId;
   const depositAmount = Number(amount);
