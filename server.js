@@ -3031,7 +3031,6 @@ app.post('/api/matches/cancel', requireUser, async (req, res) => {
 
 // ================= WALLET & PAYMENT ROUTES ================= //
 
-app.post('/api/wallet/submit-deposit', requireUser, persistUploads(upload.single('screenshot')), async (req, res) => {
 app.get('/api/wallet/generate-qr', requireUser, async (req, res) => {
   const { amount } = req.query;
   const depositAmount = Number(amount);
@@ -3053,6 +3052,7 @@ app.get('/api/wallet/generate-qr', requireUser, async (req, res) => {
   }
 });
 
+app.post('/api/wallet/submit-deposit', requireUser, persistUploads(upload.single('screenshot')), async (req, res) => {
   const { amount, utrNumber } = req.body;
   const userId = req.auth.userId;
   const depositAmount = Number(amount);
