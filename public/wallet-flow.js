@@ -204,6 +204,25 @@
 
   const qrButton = qrForm.querySelector('button[type="submit"]');
   if (qrButton) qrButton.textContent = 'Deposit · Show QR';
+  let autoQrTimer;
+  let autoQrAmount = '';
+  const scheduleAutoQr = () => {
+    window.clearTimeout(autoQrTimer);
+    const amount = Number(amountInput.value);
+    if (!Number.isInteger(amount) || amount < 50) {
+      autoQrAmount = '';
+      return;
+    }
+    const amountKey = String(amount);
+    if (amountKey === autoQrAmount) return;
+    autoQrTimer = window.setTimeout(() => {
+      if (Number(amountInput.value) !== amount) return;
+      autoQrAmount = amountKey;
+      qrForm.requestSubmit(qrButton);
+    }, 350);
+  };
+  amountInput.addEventListener('input', scheduleAutoQr);
+  amountInput.addEventListener('change', scheduleAutoQr);
   const dialogStyle = document.createElement('style');
   dialogStyle.textContent = '.deposit-qr-dialog{width:min(380px,calc(100vw - 32px));padding:20px;border:1px solid #69744c;border-radius:14px;color:#f2f5ef;background:#18232b;text-align:center;box-shadow:0 20px 70px #000a}.deposit-qr-dialog::backdrop{background:#05090dcc;backdrop-filter:blur(4px)}.deposit-qr-dialog img{display:block;width:min(260px,100%);aspect-ratio:1;object-fit:contain;margin:16px auto;padding:10px;border-radius:8px;background:white}.deposit-qr-dialog p{color:#a8b2b0}.deposit-qr-actions{display:grid;gap:8px}.deposit-qr-actions .btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:44px;margin:0;text-decoration:none}';
   document.head.append(dialogStyle);
