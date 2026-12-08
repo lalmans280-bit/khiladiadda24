@@ -50,7 +50,7 @@
     <section class="card">
       <h1>KhiladiAdda24 Support</h1>
       <p>Login, deposit, withdrawal ya game ki problem ho to message bhejein. Zarurat ho to screenshot attach karein.</p>
-      <p>Support number: 0000000000</p>
+      <p>WhatsApp support: <a id="whatsappSupportLink" target="_blank" rel="noopener noreferrer" hidden><img class="whatsapp-icon" src="/whatsuapp.jpeg" alt="" width="22" height="22"><span id="whatsappSupportNumber"></span></a><span id="whatsappSupportStatus" role="status">Number load ho raha hai...</span></p>
       <p><a href="/index.html">App par wapas jaayein</a></p>
     </section>
     <section class="card" aria-labelledby="chatTitle">
@@ -88,6 +88,27 @@
 
     chatArea.hidden = !token;
     loginPrompt.hidden = Boolean(token);
+
+    async function loadWhatsAppSupport() {
+      const link = document.getElementById('whatsappSupportLink');
+      const numberLabel = document.getElementById('whatsappSupportNumber');
+      const loadStatus = document.getElementById('whatsappSupportStatus');
+      try {
+        const response = await fetch('/api/site-support', { cache: 'no-store' });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Support number load nahi ho saka.');
+        const digits = String(data.whatsappNumber || '').replace(/\D/g, '');
+        const mobile = digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits;
+        if (!/^[6-9]\d{9}$/.test(mobile)) throw new Error('WhatsApp number abhi configure nahi hai.');
+        link.href = `https://wa.me/91${mobile}`;
+        link.setAttribute('aria-label', `WhatsApp chat with +91 ${mobile}`);
+        numberLabel.textContent = `+91 ${mobile}`;
+        link.hidden = false;
+        loadStatus.hidden = true;
+      } catch (error) {
+        loadStatus.textContent = error.message || 'WhatsApp support number load nahi ho saka.';
+      }
+    }
 
     function showStatus(text, isError = false) {
       status.textContent = text;
@@ -209,6 +230,7 @@
       }
     });
 
+    loadWhatsAppSupport();
     loadMessages();
     if (token) setInterval(loadMessages, 5000);
     if (typeof io === 'function') {
