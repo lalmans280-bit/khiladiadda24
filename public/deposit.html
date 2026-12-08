@@ -730,6 +730,10 @@
       event.preventDefault();
       const amount=Number(el('depositAmount').value);
       if(!Number.isInteger(amount)||amount<50)return notify('Deposit minimum ₹50 hai.',true);
+      const button=el('qrForm').querySelector('button[type="submit"]');
+      button.disabled=true;
+      const originalLabel=button.textContent;
+      button.textContent='QR ban raha hai...';
       try{
         const data=await api(`/api/wallet/generate-qr?amount=${encodeURIComponent(amount)}`);
         const upiLink=new URL(data.upiUrl);
@@ -751,6 +755,7 @@
         el('depositForm').dataset.amount=amount;
         notify('Payment options ready hain.');
       }catch(error){showError(error)}
+      finally{button.disabled=false;button.textContent=originalLabel}
     });
     el('depositForm').addEventListener('submit',async event=>{event.preventDefault();const form=event.currentTarget,body=new FormData(form);body.set('amount',form.dataset.amount);try{const data=await api('/api/wallet/submit-deposit',{method:'POST',body});form.reset();form.hidden=true;el('qrArea').replaceChildren();notify(data.message)}catch(error){showError(error)}});
     el('withdrawForm').addEventListener('submit',async event=>{event.preventDefault();if(!kycApproved)return notify('Aadhaar KYC approve hone ke baad hi withdrawal kar sakte hain.',true);const form=event.currentTarget,amount=Number(form.elements.amount.value);if(!Number.isInteger(amount)||amount<500)return notify('Withdrawal minimum ₹500 hai.',true);try{const data=await api('/api/wallet/withdraw',{method:'POST',body:JSON.stringify({amount,upiId:form.elements.upiId.value.trim()})});form.reset();notify(data.message);await refresh()}catch(error){showError(error)}});
@@ -792,4 +797,3 @@
     new MutationObserver(setWinLabels).observe(document.body, { childList: true, subtree: true });
   </script>
 </body>
-5
