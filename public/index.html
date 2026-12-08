@@ -1214,7 +1214,32 @@
     el('qrForm').addEventListener('click', event => {if(event.target.closest('button[type="submit"]')&&!event.currentTarget.checkValidity())window.matchApp?.announceHindiStatus?.(`कृपया कम से कम ₹${el('depositAmount').min || 50} की सही जमा राशि भरें।`)}, true);
     el('depositForm').addEventListener('click', event => {if(event.target.closest('button[type="submit"]')&&!event.currentTarget.checkValidity())window.matchApp?.announceHindiStatus?.('भुगतान के बाद यू टी आर या रेफरेंस नंबर और भुगतान का स्क्रीनशॉट अपलोड करें।')}, true);
     el('kycForm').addEventListener('click', event => {if(event.target.closest('button[type="submit"]')&&!event.currentTarget.checkValidity())window.matchApp?.announceHindiStatus?.('के वाई सी के लिए बारह अंकों का आधार नंबर और आधार कार्ड की तस्वीर अपलोड करें। ओ टी पी या पिन साझा न करें।')}, true);
-    el('qrForm').addEventListener('submit',async event=>{event.preventDefault();const amount=Number(el('depositAmount').value);if(!Number.isInteger(amount)||amount<50){notify('Deposit minimum ₹50 hai.',true);window.matchApp?.announceHindiStatus?.('जमा करने की न्यूनतम राशि पचास रुपये है।');return}try{const data=await api(`/api/wallet/generate-qr?amount=${encodeURIComponent(amount)}`);el('qrArea').dataset.upiUrl=data.upiUrl||'';el('qrArea').innerHTML=`<img class="qr" src="${data.qrImage}" alt="UPI payment QR"><p class="muted">UPI app se pay karein ya QR download karke scan karein. Balance approval ke baad credit hoga.</p>`;el('depositForm').hidden=false;el('depositForm').dataset.amount=amount;notify('Payment options ready hain.')}catch(error){showError(error);window.matchApp?.announceHindiStatus?.('जमा करने का क्यू आर तैयार नहीं हो पाया। कृपया दोबारा कोशिश करें।') }});
+    el('qrForm').addEventListener('submit',async event=>{
+      event.preventDefault();
+      const amount=Number(el('depositAmount').value);
+      if(!Number.isInteger(amount)||amount<50){notify('Deposit minimum ₹50 hai.',true);window.matchApp?.announceHindiStatus?.('जमा करने की न्यूनतम राशि पचास रुपये है।');return}
+      try{
+        const data=await api(`/api/wallet/generate-qr?amount=${encodeURIComponent(amount)}`);
+        const upiLink=new URL(data.upiUrl);
+        if(upiLink.protocol!=='upi:'||upiLink.hostname!=='pay')throw new Error('UPI app link nahi mila.');
+        el('qrArea').dataset.upiUrl=upiLink.href;
+        const openUpi=document.createElement('a');
+        openUpi.className='btn green';
+        openUpi.href=upiLink.href;
+        openUpi.textContent='Mobile par UPI app kholein';
+        const qrImage=document.createElement('img');
+        qrImage.className='qr';
+        qrImage.src=data.qrImage;
+        qrImage.alt='UPI payment QR';
+        const note=document.createElement('p');
+        note.className='muted';
+        note.textContent='UPI app na khule to QR code ko doosre phone se scan karein. Balance approval ke baad credit hoga.';
+        el('qrArea').replaceChildren(openUpi,qrImage,note);
+        el('depositForm').hidden=false;
+        el('depositForm').dataset.amount=amount;
+        notify('Payment options ready hain.');
+      }catch(error){showError(error);window.matchApp?.announceHindiStatus?.('जमा करने का क्यू आर तैयार नहीं हो पाया। कृपया दोबारा कोशिश करें।')}
+    });
     el('depositForm').addEventListener('submit',async event=>{event.preventDefault();const form=event.currentTarget,body=new FormData(form);body.set('amount',form.dataset.amount);try{const data=await api('/api/wallet/submit-deposit',{method:'POST',body});form.reset();form.hidden=true;el('qrArea').replaceChildren();notify(data.message);window.matchApp?.announceHindiStatus?.('आपकी जमा राशि का अनुरोध भेज दिया गया है। मंज़ूरी के बाद राशि वॉलेट में जमा होगी।')}catch(error){showError(error);window.matchApp?.announceHindiStatus?.('जमा करने का अनुरोध नहीं भेजा जा सका। कृपया स्क्रीन पर दिख रहा संदेश देखें और फिर कोशिश करें।')}});
     el('withdrawForm').addEventListener('submit',async event=>{event.preventDefault();if(!kycApproved)return notify('Aadhaar KYC approve hone ke baad hi withdrawal kar sakte hain.',true);const form=event.currentTarget,amount=Number(form.elements.amount.value);if(!Number.isInteger(amount)||amount<500)return notify('Withdrawal minimum ₹500 hai.',true);try{const data=await api('/api/wallet/withdraw',{method:'POST',body:JSON.stringify({amount,upiId:form.elements.upiId.value.trim()})});form.reset();notify(data.message);await refresh()}catch(error){showError(error)}});
     el('kycForm').addEventListener('submit',async event=>{event.preventDefault();const form=event.currentTarget,number=form.elements.aadhaarNumber.value.replace(/\s/g,'');if(!/^\d{12}$/.test(number)){notify('12 digit Aadhaar number dalein.',true);window.matchApp?.announceHindiStatus?.('आधार के वाई सी के लिए बारह अंकों का आधार नंबर भरें।');return}const body=new FormData(form);body.set('aadhaarNumber',number);try{const data=await api('/api/kyc/submit',{method:'POST',body});form.reset();notify(data.message);await loadKyc()}catch(error){showError(error);window.matchApp?.announceHindiStatus?.('आधार के वाई सी का अनुरोध जमा नहीं हो पाया। कृपया स्क्रीन पर दिख रहा संदेश देखें और फिर कोशिश करें।')}});
@@ -1261,3 +1286,4 @@
     new MutationObserver(setWinLabels).observe(document.body, { childList: true, subtree: true });
   </script>
 </body>
+5
