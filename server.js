@@ -74,7 +74,7 @@ const memoryStore = {
 };
 
 let siteAnnouncementText = 'Welcome to khiladiadda24.com';
-const defaultSupportContacts = { supportNumber: '0000000000', whatsappNumber: '79557295' };
+const defaultSupportContacts = { supportNumber: '79557295', whatsappNumber: '79557295' };
 
 const ADMIN_PHONES = new Set(['7828189494', '917828189494', '07828189494']);
 const PRIMARY_ADMIN_PHONE = '7828189494';
@@ -974,12 +974,9 @@ function normalizeIndianMobileNumber(value) {
 app.get('/api/site-support', async (req, res) => {
   try {
     const settings = mongoose.connection.readyState === 1
-      ? await SiteSettings.findById('support-contact').select('whatsappNumber').lean()
+      ? await SiteSettings.findById('support-contact').lean()
       : null;
-    res.json({
-      supportNumber: defaultSupportContacts.supportNumber,
-      whatsappNumber: settings?.whatsappNumber || defaultSupportContacts.whatsappNumber
-    });
+    res.json({ ...defaultSupportContacts, ...(settings || {}) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -990,11 +987,8 @@ app.get('/api/admin/site-support', requireAdmin, async (req, res) => {
     return res.status(503).json({ error: mongoUnavailableMessage() });
   }
   try {
-    const settings = await SiteSettings.findById('support-contact').select('whatsappNumber').lean();
-    res.json({
-      supportNumber: defaultSupportContacts.supportNumber,
-      whatsappNumber: settings?.whatsappNumber || defaultSupportContacts.whatsappNumber
-    });
+    const settings = await SiteSettings.findById('support-contact').lean();
+    res.json({ ...defaultSupportContacts, ...(settings || {}) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -1004,10 +998,10 @@ app.post('/api/admin/site-support', requireAdmin, async (req, res) => {
   if (mongoose.connection.readyState !== 1) {
     return res.status(503).json({ error: mongoUnavailableMessage() });
   }
-  const supportNumber = String(req.body?.supportNumber || '').trim();
+  const supportNumber = normalizeIndianMobileNumber(req.body?.supportNumber);
   const whatsappNumber = normalizeIndianMobileNumber(req.body?.whatsappNumber);
-  if (supportNumber !== defaultSupportContacts.supportNumber || !whatsappNumber) {
-    return res.status(400).json({ error: 'Support number 0000000000 rakhein aur WhatsApp ke liye valid 10-digit Indian mobile number dalein.' });
+  if (!supportNumber || !whatsappNumber) {
+    return res.status(400).json({ error: 'Dono fields mein valid 10-digit Indian mobile number dalein.' });
   }
   try {
     const settings = await SiteSettings.findByIdAndUpdate(
@@ -1015,6 +1009,12 @@ app.post('/api/admin/site-support', requireAdmin, async (req, res) => {
       { $set: { supportNumber, whatsappNumber } },
       { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
     ).lean();
+    res.json({ message: 'Support aur WhatsApp numbers save ho gaye.', supportNumber: settings.supportNumber, whatsappNumber: settings.whatsappNumber });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 app.get('/api/admin/deposit-upi', requireAdmin, async (req, res) => {
   if (mongoose.connection.readyState !== 1) {
     return res.status(503).json({ error: mongoUnavailableMessage() });
@@ -1042,12 +1042,6 @@ app.post('/api/admin/deposit-upi', requireAdmin, async (req, res) => {
       { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
     );
     res.json({ message: 'Deposit UPI ID save ho gaya.', depositUpiId });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-    res.json({ message: 'Support aur WhatsApp numbers save ho gaye.', supportNumber: settings.supportNumber, whatsappNumber: settings.whatsappNumber });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -1169,11 +1163,6 @@ async function connectMongo() {
     mongoConnectionError = '';
     console.log('MongoDB Connected Successfully');
     await ensurePrimaryAdminUser();
-    await SiteSettings.findByIdAndUpdate(
-      'support-contact',
-      { $set: { supportNumber: '79557295', whatsappNumber: '79557295' } },
-      { upsert: true, setDefaultsOnInsert: true }
-    );
   } catch (err) {
     mongoConnectionError = err.message;
     console.error('MongoDB Error:', err.message);
@@ -1485,7 +1474,15 @@ async function sendSMS(phone, otp) {
     if ([401, 403].includes(status) || ['AUTH_HEADER_MISSING', 'AUTH_INVALID_API_KEY'].includes(providerCode) || /invalid api key|unauthorized|invalid token/i.test(detail)) {
       return { sent: false, reason: 'INVALID_KEY' };
     }
-    if (status === 404) return { sent: false, reason: 'ENDPOINT_NOT_FOUND' };
+    if (['SUBSCRIPTION_NOT_FOUND', 'SUBSCRIPTION_INACTIVE'].includes(providerCode)) {
+      return { sent: false, reason: 'SUBSCRIPTION_INACTIVE', status, providerCode };
+    }
+    if (providerCode === 'QUOTA_EXCEEDED') {
+      return { sent: false, reason: 'QUOTA_EXCEEDED', status, providerCode };
+    }
+    if (status === 404 && (!providerCode || providerCode === 'RESOURCE_NOT_FOUND')) {
+      return { sent: false, reason: 'ENDPOINT_NOT_FOUND', status, providerCode };
+    }
     if (['ETIMEDOUT', 'ECONNABORTED'].includes(err.code)) return { sent: false, reason: 'TIMEOUT' };
     if (status === 400 || /invalid request parameters/i.test(detail)) {
       const diagnostic = [providerCode, detail].filter(Boolean).join(': ');
@@ -1548,28 +1545,15 @@ app.post('/api/auth/send-otp', async (req, res) => {
       } catch (cleanupError) {
         console.error('OTP record cleanup failed:', cleanupError.code || cleanupError.name || 'UNKNOWN');
       }
-      if (smsResult.provider === 'twofactor') {
-        const error = smsResult.reason === 'INVALID_KEY'
-          ? '2Factor.in ne API key reject ki. TWO_FACTOR_API_KEY mein active key set karke server restart/redeploy karein.'
-          : smsResult.reason === 'TIMEOUT'
-            ? '2Factor.in response nahi de raha. Kuch der baad OTP dobara try karein.'
-            : `2Factor.in OTP request fail hui (HTTP ${smsResult.status || 'unknown'}). Account/API access aur mobile number check karein.`;
-        return res.status(503).json({ error });
-      }
-      const error = smsResult.reason === 'INVALID_KEY'
-        ? 'API King ne key reject ki. API King se active SMS API key lein, phir Render Environment me API_KING_API_KEY update karke Save, rebuild, and deploy karein.'
-        : smsResult.reason === 'MISSING_OR_PLACEHOLDER_KEY'
-          ? 'SMS API key configured nahi hai. .env me TWO_FACTOR_API_KEY ya API_KING_API_KEY set karke server restart karein.'
-          : smsResult.reason === 'INVALID_REQUEST'
-            ? `API King ne request reject ki: ${smsResult.detail}. Dashboard ka approved template name aur 10-digit mobile number verify karein.`
-          : smsResult.reason === 'ENDPOINT_NOT_FOUND'
-            ? 'API King OTP endpoint nahi mila. Provider se sahi endpoint confirm karein.'
-            : smsResult.reason === 'TIMEOUT'
-              ? 'API King response nahi de raha. Kuch der baad dobara OTP try karein.'
-              : smsResult.detail
-                ? `API King: ${smsResult.detail}`
-                : `API King request fail hui (HTTP ${smsResult.status || 'unknown'}). Account balance, API access, aur mobile number check karein.`;
-      return res.status(503).json({ error });
+      console.warn('OTP SMS delivery failed:', {
+        provider: smsResult.provider || 'api-king',
+        reason: smsResult.reason || 'UNKNOWN',
+        status: smsResult.status || undefined,
+        code: smsResult.providerCode || undefined
+      });
+      return res.status(503).json({
+        error: 'OTP abhi bheja nahi ja saka. Kripya thodi der baad dobara koshish karein.'
+      });
     }
 
     res.json({ message: 'OTP send ho chuka hai' });
