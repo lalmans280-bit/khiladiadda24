@@ -8,6 +8,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const multer = require('multer');
 const axios = require('axios');
+const { sendTwoFactorOtp } = require('./lib/twofactor');
 const jwt = require('jsonwebtoken');
 const { Server } = require('socket.io');
 const { pipeline } = require('stream/promises');
@@ -1025,7 +1026,7 @@ app.get('/api/admin/sms-api-key', requireAdmin, async (req, res) => {
   }
   try {
     const settings = await SiteSettings.findById('support-contact').select('smsApiKey').lean();
-    res.json({ configured: Boolean(settings?.smsApiKey || process.env.API_KING_API_KEY || process.env.SMS_API_KEY) });
+    res.json({ configured: Boolean(settings?.smsApiKey || process.env.TWO_FACTOR_API_KEY || process.env.API_KING_API_KEY || process.env.SMS_API_KEY) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -1397,8 +1398,16 @@ async function getOtpRecord(phone, otp) {
   return { phone: cleanedPhone, otp, username: cached.username || '', referralCode: cached.referralCode || '' };
 }
 
-// Helper: API King OTP SMS Gateway
+// Helper: OTP SMS gateway selection
 async function sendSMS(phone, otp) {
+  const twoFactorApiKey = String(process.env.TWO_FACTOR_API_KEY || '').trim();
+  if (twoFactorApiKey) {
+    return {
+      ...await sendTwoFactorOtp(twoFactorApiKey, phone, otp),
+      provider: 'twofactor'
+    };
+  }
+
   let apiKey = String(process.env.API_KING_API_KEY || process.env.SMS_API_KEY || '').trim();
   if (mongoose.connection.readyState === 1) {
     try {
@@ -1506,10 +1515,18 @@ app.post('/api/auth/send-otp', async (req, res) => {
       } catch (cleanupError) {
         console.error('OTP record cleanup failed:', cleanupError.code || cleanupError.name || 'UNKNOWN');
       }
+      if (smsResult.provider === 'twofactor') {
+        const error = smsResult.reason === 'INVALID_KEY'
+          ? '2Factor.in ne API key reject ki. TWO_FACTOR_API_KEY mein active key set karke server restart/redeploy karein.'
+          : smsResult.reason === 'TIMEOUT'
+            ? '2Factor.in response nahi de raha. Kuch der baad OTP dobara try karein.'
+            : `2Factor.in OTP request fail hui (HTTP ${smsResult.status || 'unknown'}). Account/API access aur mobile number check karein.`;
+        return res.status(503).json({ error });
+      }
       const error = smsResult.reason === 'INVALID_KEY'
         ? 'API King ne key reject ki. API King se active SMS API key lein, phir Render Environment me API_KING_API_KEY update karke Save, rebuild, and deploy karein.'
         : smsResult.reason === 'MISSING_OR_PLACEHOLDER_KEY'
-          ? 'SMS API key configured nahi hai. .env me API_KING_API_KEY set karke server restart karein.'
+          ? 'SMS API key configured nahi hai. .env me TWO_FACTOR_API_KEY ya API_KING_API_KEY set karke server restart karein.'
           : smsResult.reason === 'INVALID_REQUEST'
             ? `API King ne request reject ki: ${smsResult.detail}. Dashboard ka approved template name aur 10-digit mobile number verify karein.`
           : smsResult.reason === 'ENDPOINT_NOT_FOUND'
