@@ -221,8 +221,8 @@
     </div>
 
     <div class="card" id="depositUpiSettings" data-admin-tool>
-      <h3>Deposit UPI ID</h3>
-      <p class="muted">Player deposit QR aur UPI app payment ke liye use hone wala UPI ID.</p>
+      <h3>Deposit UPI ID &amp; QR</h3>
+      <p class="muted">Yahan save kiya UPI ID har deposit ke QR aur mobile UPI payment mein use hota hai. Save ke baad QR automatically update hota hai.</p>
       <div class="form-grid">
         <div>
           <label for="depositUpiIdInput">UPI ID</label>
@@ -233,6 +233,11 @@
         <button id="saveDepositUpiIdBtn" type="button">Save deposit UPI ID</button>
       </div>
       <p id="depositUpiIdStatus" class="muted">Loading...</p>
+      <div>
+        <p class="muted">QR preview · minimum deposit amount</p>
+        <img id="depositUpiQrPreview" class="payout-qr-preview" alt="Current deposit UPI QR preview" hidden>
+        <p id="depositUpiQrPreviewStatus" class="muted">Loading QR preview...</p>
+      </div>
     </div>
 
     <div class="card" id="depositWithdrawalSummary" data-admin-tool aria-live="polite">
@@ -828,14 +833,28 @@
     async function loadDepositUpiId() {
       const input = document.getElementById('depositUpiIdInput');
       const status = document.getElementById('depositUpiIdStatus');
+      const preview = document.getElementById('depositUpiQrPreview');
+      const previewStatus = document.getElementById('depositUpiQrPreviewStatus');
       try {
         const res = await adminFetch('/api/admin/deposit-upi');
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Deposit UPI ID load nahi ho saka.');
         input.value = data.depositUpiId || '';
         status.textContent = data.depositUpiId ? 'Current deposit UPI ID loaded.' : 'Abhi deposit UPI ID configure nahi hai.';
+        if (data.qrImage) {
+          preview.src = data.qrImage;
+          preview.hidden = false;
+          previewStatus.textContent = 'Yahi UPI ID player deposit QR mein use hogi.';
+        } else {
+          preview.removeAttribute('src');
+          preview.hidden = true;
+          previewStatus.textContent = 'QR preview ke liye pehle valid UPI ID save karein.';
+        }
       } catch (error) {
         status.textContent = error.message || 'Deposit UPI ID load nahi ho saka.';
+        preview.removeAttribute('src');
+        preview.hidden = true;
+        previewStatus.textContent = 'QR preview load nahi ho saka.';
       }
     }
 
@@ -857,6 +876,7 @@
         if (!res.ok) throw new Error(data.error || 'Deposit UPI ID save nahi ho saka.');
         input.value = data.depositUpiId || depositUpiId;
         status.textContent = data.message || 'Deposit UPI ID save ho gaya.';
+        await loadDepositUpiId();
       } catch (error) {
         status.textContent = error.message || 'Deposit UPI ID save nahi ho saka.';
       }

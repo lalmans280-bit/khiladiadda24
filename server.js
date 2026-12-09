@@ -1045,8 +1045,10 @@ app.get('/api/admin/deposit-upi', requireAdmin, async (req, res) => {
     return res.status(503).json({ error: mongoUnavailableMessage() });
   }
   try {
-    const settings = await SiteSettings.findById('support-contact').select('depositUpiId').lean();
-    res.json({ depositUpiId: settings?.depositUpiId || process.env.ADMIN_UPI_ID || '' });
+    const depositUpiId = await getDepositUpiId();
+    const preview = depositUpiId ? await createDepositQr(depositUpiId, MINIMUM_DEPOSIT_AMOUNT) : null;
+    res.set('Cache-Control', 'no-store');
+    res.json({ depositUpiId, qrImage: preview?.qrImage || '' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -1068,6 +1070,7 @@ app.post('/api/admin/deposit-upi', requireAdmin, async (req, res) => {
     );
     cachedDepositUpiId = depositUpiId;
     depositUpiCacheExpiresAt = Date.now() + DEPOSIT_UPI_CACHE_TTL_MS;
+    generatedDepositQrCache.clear();
     res.json({ message: 'Deposit UPI ID save ho gaya.', depositUpiId });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -3054,6 +3057,29 @@ async function getDepositUpiId() {
   return cachedDepositUpiId;
 }
 
+async function createDepositQr(depositUpiId, depositAmount) {
+  const upiUrl = `upi://pay?${new URLSearchParams({ pa: depositUpiId, pn: DEPOSIT_UPI_PAYEE_NAME, am: String(depositAmount), cu: 'INR' })}`;
+  const cacheKey = `${depositUpiId}|${DEPOSIT_UPI_PAYEE_NAME}|${depositAmount}`;
+  const cachedQr = generatedDepositQrCache.get(cacheKey);
+  if (cachedQr && cachedQr.expiresAt > Date.now()) return { qrImage: cachedQr.qrImage, upiUrl };
+
+  let qrPromise = generatedDepositQrInflight.get(cacheKey);
+  if (!qrPromise) {
+    qrPromise = QRCode.toDataURL(upiUrl, { margin: 1, width: 256, errorCorrectionLevel: 'M' })
+      .then(image => {
+        generatedDepositQrCache.set(cacheKey, { qrImage: image, expiresAt: Date.now() + DEPOSIT_QR_CACHE_TTL_MS });
+        if (generatedDepositQrCache.size > 500) {
+          const oldestKey = generatedDepositQrCache.keys().next().value;
+          generatedDepositQrCache.delete(oldestKey);
+        }
+        return image;
+      })
+      .finally(() => generatedDepositQrInflight.delete(cacheKey));
+    generatedDepositQrInflight.set(cacheKey, qrPromise);
+  }
+  return { qrImage: await qrPromise, upiUrl };
+}
+
 app.get('/api/wallet/generate-qr', requireUser, async (req, res) => {
   const { amount } = req.query;
   const depositAmount = Number(amount);
@@ -3063,31 +3089,9 @@ app.get('/api/wallet/generate-qr', requireUser, async (req, res) => {
   try {
     const adminUPI = await getDepositUpiId();
     if (!adminUPI) return res.status(503).json({ error: 'Admin UPI ID configure nahi hai' });
-    const upiUrl = `upi://pay?${new URLSearchParams({ pa: adminUPI, pn: DEPOSIT_UPI_PAYEE_NAME, am: String(depositAmount), cu: 'INR' })}`;
-    const cacheKey = `${adminUPI}|${DEPOSIT_UPI_PAYEE_NAME}|${depositAmount}`;
-    const cachedQr = generatedDepositQrCache.get(cacheKey);
-    let qrImage;
-    if (cachedQr && cachedQr.expiresAt > Date.now()) {
-      qrImage = cachedQr.qrImage;
-    } else {
-      let qrPromise = generatedDepositQrInflight.get(cacheKey);
-      if (!qrPromise) {
-        qrPromise = QRCode.toDataURL(upiUrl, { margin: 1, width: 256, errorCorrectionLevel: 'M' })
-          .then((image) => {
-            generatedDepositQrCache.set(cacheKey, { qrImage: image, expiresAt: Date.now() + DEPOSIT_QR_CACHE_TTL_MS });
-            if (generatedDepositQrCache.size > 500) {
-              const oldestKey = generatedDepositQrCache.keys().next().value;
-              generatedDepositQrCache.delete(oldestKey);
-            }
-            return image;
-          })
-          .finally(() => generatedDepositQrInflight.delete(cacheKey));
-        generatedDepositQrInflight.set(cacheKey, qrPromise);
-      }
-      qrImage = await qrPromise;
-    }
-    res.set('Cache-Control', 'private, max-age=300');
-    res.json({ qrImage, upiUrl });
+    const paymentQr = await createDepositQr(adminUPI, depositAmount);
+    res.set('Cache-Control', 'private, no-store');
+    res.json(paymentQr);
   } catch (err) {
     res.status(500).json({ error: 'QR generate fail hua' });
   }
