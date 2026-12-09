@@ -10,8 +10,6 @@ const siteSettingsSchema = new mongoose.Schema({
   supportNumber: { type: String, default: '79557295' },
   whatsappNumber: { type: String, default: '79557295' },
   depositUpiId: { type: String, default: '' },
-  depositQrMode: { type: String, enum: ['UPI', 'IMAGE'], default: 'UPI' },
-  depositQrPath: { type: String, default: '' },
   brandLogoPath: { type: String, default: '' },
   appIcon192Path: { type: String, default: '' },
   appIcon512Path: { type: String, default: '' },

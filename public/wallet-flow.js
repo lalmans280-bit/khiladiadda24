@@ -259,9 +259,7 @@
       qrImage.alt = 'UPI payment QR';
       const note = document.createElement('p');
       note.className = 'muted';
-      note.textContent = data.qrMode === 'IMAGE'
-        ? 'Uploaded QR scan karne ke baad payment app mein payee aur amount verify karein. Balance approval ke baad credit hoga.'
-        : 'UPI app na khule to QR code ko doosre phone se scan karein. Balance approval ke baad credit hoga.';
+      note.textContent = 'UPI app na khule to QR code ko doosre phone se scan karein. Balance approval ke baad credit hoga.';
       qrArea.replaceChildren(...(hasUpiLink ? [openUpi, qrImage, note] : [qrImage, note]));
       el('depositForm').hidden = false;
       el('depositForm').dataset.amount = amount;

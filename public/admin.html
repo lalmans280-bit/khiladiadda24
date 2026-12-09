@@ -221,8 +221,8 @@
     </div>
 
     <div class="card" id="depositUpiSettings" data-admin-tool>
-      <h3>Deposit payment: UPI ID ya uploaded QR</h3>
-      <p class="muted">UPI ID save karne par KhiladiAdda24.com naam ke saath QR generate hoga. Uploaded QR mode mein QR ke andar ka UPI/payee detail hi use hoga; upload wahi QR karein jisme sahi payment details hon.</p>
+      <h3>Deposit UPI ID</h3>
+      <p class="muted">Yahan UPI ID save karein. Deposit QR players ko dikhega; admin panel mein QR preview ya upload nahi dikhaya jayega.</p>
       <div class="form-grid">
         <div>
           <label for="depositUpiIdInput">UPI ID</label>
@@ -230,30 +230,9 @@
         </div>
       </div>
       <div class="toolbar" style="margin-top: 12px;">
-        <button id="saveDepositUpiIdBtn" type="button">Save UPI ID &amp; use generated QR</button>
+        <button id="saveDepositUpiIdBtn" type="button">Save deposit UPI ID</button>
       </div>
       <p id="depositUpiIdStatus" class="muted">Loading...</p>
-      <div class="form-grid">
-        <div>
-          <label for="depositQrUploadInput">Attach / replace UPI QR image (PNG, JPG, WebP; max 5 MB)</label>
-          <input id="depositQrUploadInput" type="file" accept="image/png,image/jpeg,image/webp">
-          <div class="toolbar" style="margin-top: 8px;">
-            <button id="uploadDepositQrBtn" type="button">Upload &amp; use this QR</button>
-            <button id="useUploadedDepositQrBtn" class="secondary" type="button" hidden>Use saved uploaded QR</button>
-            <button id="removeDepositQrBtn" class="danger" type="button" hidden>Remove uploaded QR</button>
-          </div>
-        </div>
-      </div>
-      <p id="depositQrUploadStatus" class="muted" role="status" aria-live="polite"></p>
-      <div>
-        <p id="depositQrModeStatus" class="muted">Loading active payment QR...</p>
-        <p class="muted">Generated UPI QR · minimum deposit amount</p>
-        <img id="depositUpiQrPreview" class="payout-qr-preview" alt="UPI ID generated deposit QR preview" hidden>
-        <p id="depositUpiQrPreviewStatus" class="muted">Loading QR preview...</p>
-        <p class="muted">Uploaded QR preview</p>
-        <img id="uploadedDepositQrPreview" class="payout-qr-preview" alt="Uploaded deposit QR preview" hidden>
-        <p id="uploadedDepositQrPreviewStatus" class="muted">No custom QR uploaded.</p>
-      </div>
     </div>
 
     <div class="card" id="depositWithdrawalSummary" data-admin-tool aria-live="polite">
@@ -849,59 +828,20 @@
     async function loadDepositUpiId() {
       const input = document.getElementById('depositUpiIdInput');
       const status = document.getElementById('depositUpiIdStatus');
-      const generatedPreview = document.getElementById('depositUpiQrPreview');
-      const generatedPreviewStatus = document.getElementById('depositUpiQrPreviewStatus');
-      const uploadedPreview = document.getElementById('uploadedDepositQrPreview');
-      const uploadedPreviewStatus = document.getElementById('uploadedDepositQrPreviewStatus');
-      const modeStatus = document.getElementById('depositQrModeStatus');
-      const useUploadedButton = document.getElementById('useUploadedDepositQrBtn');
-      const removeUploadedButton = document.getElementById('removeDepositQrBtn');
       try {
         const res = await adminFetch('/api/admin/deposit-upi');
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Deposit UPI ID load nahi ho saka.');
         input.value = data.depositUpiId || '';
         status.textContent = data.depositUpiId ? 'Current deposit UPI ID loaded.' : 'Abhi deposit UPI ID configure nahi hai.';
-        if (data.qrImage) {
-          generatedPreview.src = data.qrImage;
-          generatedPreview.hidden = false;
-          generatedPreviewStatus.textContent = 'Yeh UPI ID se generate hua preview hai.';
-        } else {
-          generatedPreview.removeAttribute('src');
-          generatedPreview.hidden = true;
-          generatedPreviewStatus.textContent = 'Generated QR ke liye pehle valid UPI ID save karein.';
-        }
-        const hasUploadedQr = Boolean(data.uploadedQrUrl);
-        if (hasUploadedQr) {
-          uploadedPreview.src = `${data.uploadedQrUrl}?v=${Date.now()}`;
-          uploadedPreview.hidden = false;
-          uploadedPreviewStatus.textContent = 'Uploaded QR saved hai.';
-          uploadedPreview.onerror = () => {
-            uploadedPreviewStatus.textContent = 'Uploaded QR load nahi ho saka; QR dobara upload karein.';
-          };
-        } else {
-          uploadedPreview.removeAttribute('src');
-          uploadedPreview.hidden = true;
-          uploadedPreviewStatus.textContent = 'No custom QR uploaded.';
-        }
-        modeStatus.textContent = data.qrMode === 'IMAGE' ? 'Active for player deposits: uploaded QR image.' : 'Active for player deposits: QR generated from UPI ID.';
-        useUploadedButton.hidden = !hasUploadedQr || data.qrMode === 'IMAGE';
-        removeUploadedButton.hidden = !hasUploadedQr;
       } catch (error) {
         status.textContent = error.message || 'Deposit UPI ID load nahi ho saka.';
-        generatedPreview.removeAttribute('src');
-        generatedPreview.hidden = true;
-        generatedPreviewStatus.textContent = 'Generated QR preview load nahi ho saka.';
-        uploadedPreview.removeAttribute('src');
-        uploadedPreview.hidden = true;
-        modeStatus.textContent = 'Active payment QR status load nahi ho saka.';
       }
     }
 
     async function saveDepositUpiId() {
       const input = document.getElementById('depositUpiIdInput');
       const status = document.getElementById('depositUpiIdStatus');
-      const uploadStatus = document.getElementById('depositQrUploadStatus');
       const depositUpiId = input.value.trim();
       if (!/^[a-zA-Z0-9._-]{2,100}@[a-zA-Z0-9.-]{2,100}$/.test(depositUpiId)) {
         status.textContent = 'Valid UPI ID dalein, jaise name@bank.';
@@ -917,59 +857,8 @@
         if (!res.ok) throw new Error(data.error || 'Deposit UPI ID save nahi ho saka.');
         input.value = data.depositUpiId || depositUpiId;
         status.textContent = data.message || 'Deposit UPI ID save ho gaya.';
-        uploadStatus.textContent = 'Generated UPI QR ab player deposits ke liye active hai.';
-        await loadDepositUpiId();
       } catch (error) {
         status.textContent = error.message || 'Deposit UPI ID save nahi ho saka.';
-      }
-    }
-
-    async function uploadDepositQr() {
-      const input = document.getElementById('depositQrUploadInput');
-      const status = document.getElementById('depositQrUploadStatus');
-      const file = input.files[0];
-      if (!file) {
-        status.textContent = 'Upload karne ke liye QR image select karein.';
-        return;
-      }
-      const body = new FormData();
-      body.append('depositQr', file);
-      try {
-        const res = await adminFetch('/api/admin/deposit-qr', { method: 'POST', body });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'QR upload nahi ho saka.');
-        input.value = '';
-        status.textContent = data.message || 'Uploaded QR active ho gaya.';
-        await loadDepositUpiId();
-      } catch (error) {
-        status.textContent = error.message || 'QR upload nahi ho saka.';
-      }
-    }
-
-    async function useUploadedDepositQr() {
-      const status = document.getElementById('depositQrUploadStatus');
-      try {
-        const res = await adminFetch('/api/admin/deposit-qr/use', { method: 'POST' });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Uploaded QR active nahi ho saka.');
-        status.textContent = data.message || 'Uploaded QR active ho gaya.';
-        await loadDepositUpiId();
-      } catch (error) {
-        status.textContent = error.message || 'Uploaded QR active nahi ho saka.';
-      }
-    }
-
-    async function removeUploadedDepositQr() {
-      if (!confirm('Uploaded QR remove karke UPI ID wala generated QR active karein?')) return;
-      const status = document.getElementById('depositQrUploadStatus');
-      try {
-        const res = await adminFetch('/api/admin/deposit-qr', { method: 'DELETE' });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Uploaded QR remove nahi ho saka.');
-        status.textContent = data.message || 'Uploaded QR remove ho gaya.';
-        await loadDepositUpiId();
-      } catch (error) {
-        status.textContent = error.message || 'Uploaded QR remove nahi ho saka.';
       }
     }
 
@@ -1786,9 +1675,6 @@
 
     document.getElementById('saveSupportNumbersBtn').addEventListener('click', saveSupportNumbers);
     document.getElementById('saveDepositUpiIdBtn').addEventListener('click', saveDepositUpiId);
-    document.getElementById('uploadDepositQrBtn').addEventListener('click', uploadDepositQr);
-    document.getElementById('useUploadedDepositQrBtn').addEventListener('click', useUploadedDepositQr);
-    document.getElementById('removeDepositQrBtn').addEventListener('click', removeUploadedDepositQr);
     document.getElementById('saveLeaderboardSettings').addEventListener('click', saveAdminLeaderboardSettings);
     document.getElementById('saveWithdrawTickerSettings').addEventListener('click', saveWithdrawTickerSettings);
     configureAdminRequestPage();
