@@ -53,9 +53,10 @@ const Match = require('./models/match');
 const Deposit = require('./models/deposit');
 const Withdraw = require('./models/withdraw');
 const Kyc = require('./models/kyc');
-const MIN_BATTLE_ENTRY_AMOUNT = 50;
+const MIN_BATTLE_ENTRY_AMOUNT = 100;
+const BATTLE_ENTRY_STEP = 50;
 const MAX_BATTLE_ENTRY_AMOUNT = 50000;
-const MINIMUM_DEPOSIT_AMOUNT = 50;
+const MINIMUM_DEPOSIT_AMOUNT = 100;
 const SiteSettings = require('./models/site-settings');
 const SupportMessage = require('./models/support-message');
 
@@ -78,6 +79,9 @@ const defaultSupportContacts = { supportNumber: '79557295', whatsappNumber: '795
 const DEPOSIT_UPI_CACHE_TTL_MS = 10000;
 let cachedDepositUpiId = null;
 let depositUpiCacheExpiresAt = 0;
+const generatedDepositQrCache = new Map();
+const DEPOSIT_QR_CACHE_TTL_MS = 10 * 60 * 1000;
+const generatedDepositQrInflight = new Map();
 
 const ADMIN_PHONES = new Set(['7828189494', '917828189494', '07828189494']);
 const PRIMARY_ADMIN_PHONE = '7828189494';
@@ -1765,8 +1769,8 @@ app.post('/api/matches/create', requireUser, async (req, res) => {
   const normalizedGameType = String(gameType || 'LUDO').toUpperCase();
   const creatorColor = String(req.body.creatorColor || 'red').toLowerCase();
   const entryAmount = Number(req.body.entryAmount);
-  if (!Number.isInteger(entryAmount) || entryAmount < MIN_BATTLE_ENTRY_AMOUNT || entryAmount > MAX_BATTLE_ENTRY_AMOUNT || entryAmount % MIN_BATTLE_ENTRY_AMOUNT !== 0) {
-    return res.status(400).json({ error: 'Battle entry ₹50 se shuru hoti hai aur ₹50 ke multiples mein honi chahiye.' });
+  if (!Number.isInteger(entryAmount) || entryAmount < MIN_BATTLE_ENTRY_AMOUNT || entryAmount > MAX_BATTLE_ENTRY_AMOUNT || entryAmount % BATTLE_ENTRY_STEP !== 0) {
+    return res.status(400).json({ error: 'Battle entry ₹100 se shuru hoti hai aur ₹50 ke steps mein honi chahiye.' });
   }
   if (!['LUDO', 'POPULAR_LUDO', 'SNAKE', 'LUDO_RACE'].includes(normalizedGameType)) {
     return res.status(400).json({ error: 'Ludo, Popular Ludo, Ludo Race ya Snake game select karein' });
@@ -3060,7 +3064,29 @@ app.get('/api/wallet/generate-qr', requireUser, async (req, res) => {
     if (!adminUPI) return res.status(503).json({ error: 'Admin UPI ID configure nahi hai' });
     const payeeName = 'KhiladiAdda24.com';
     const upiUrl = `upi://pay?${new URLSearchParams({ pa: adminUPI, pn: payeeName, am: String(depositAmount), cu: 'INR' })}`;
-    const qrImage = await QRCode.toDataURL(upiUrl);
+    const cacheKey = `${adminUPI}|${depositAmount}`;
+    const cachedQr = generatedDepositQrCache.get(cacheKey);
+    let qrImage;
+    if (cachedQr && cachedQr.expiresAt > Date.now()) {
+      qrImage = cachedQr.qrImage;
+    } else {
+      let qrPromise = generatedDepositQrInflight.get(cacheKey);
+      if (!qrPromise) {
+        qrPromise = QRCode.toDataURL(upiUrl, { margin: 1, width: 256, errorCorrectionLevel: 'M' })
+          .then((image) => {
+            generatedDepositQrCache.set(cacheKey, { qrImage: image, expiresAt: Date.now() + DEPOSIT_QR_CACHE_TTL_MS });
+            if (generatedDepositQrCache.size > 500) {
+              const oldestKey = generatedDepositQrCache.keys().next().value;
+              generatedDepositQrCache.delete(oldestKey);
+            }
+            return image;
+          })
+          .finally(() => generatedDepositQrInflight.delete(cacheKey));
+        generatedDepositQrInflight.set(cacheKey, qrPromise);
+      }
+      qrImage = await qrPromise;
+    }
+    res.set('Cache-Control', 'private, max-age=300');
     res.json({ qrImage, upiUrl });
   } catch (err) {
     res.status(500).json({ error: 'QR generate fail hua' });
