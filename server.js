@@ -57,6 +57,7 @@ const MIN_BATTLE_ENTRY_AMOUNT = 100;
 const BATTLE_ENTRY_STEP = 50;
 const MAX_BATTLE_ENTRY_AMOUNT = 50000;
 const MINIMUM_DEPOSIT_AMOUNT = 100;
+const DEPOSIT_UPI_PAYEE_NAME = 'khiladiadda24.com';
 const SiteSettings = require('./models/site-settings');
 const SupportMessage = require('./models/support-message');
 
@@ -3062,9 +3063,8 @@ app.get('/api/wallet/generate-qr', requireUser, async (req, res) => {
   try {
     const adminUPI = await getDepositUpiId();
     if (!adminUPI) return res.status(503).json({ error: 'Admin UPI ID configure nahi hai' });
-    const payeeName = 'KhiladiAdda24.com';
-    const upiUrl = `upi://pay?${new URLSearchParams({ pa: adminUPI, pn: payeeName, am: String(depositAmount), cu: 'INR' })}`;
-    const cacheKey = `${adminUPI}|${depositAmount}`;
+    const upiUrl = `upi://pay?${new URLSearchParams({ pa: adminUPI, pn: DEPOSIT_UPI_PAYEE_NAME, am: String(depositAmount), cu: 'INR' })}`;
+    const cacheKey = `${adminUPI}|${DEPOSIT_UPI_PAYEE_NAME}|${depositAmount}`;
     const cachedQr = generatedDepositQrCache.get(cacheKey);
     let qrImage;
     if (cachedQr && cachedQr.expiresAt > Date.now()) {
