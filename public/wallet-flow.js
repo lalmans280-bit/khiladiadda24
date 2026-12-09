@@ -204,7 +204,6 @@
 
   const qrButton = qrForm.querySelector('button[type="submit"]');
   if (qrButton) qrButton.textContent = 'Deposit · Show QR';
-  const depositQrCache = new Map();
   const depositQrInflight = new Map();
   let activeQrRequest = null;
   let activeQrAmount = null;
@@ -228,32 +227,24 @@
 
     qrButton.textContent = 'QR ban raha hai...';
     try {
-      let data = depositQrCache.get(amount);
-      if (!data) {
-        const requestKey = String(amount);
-        let request = depositQrInflight.get(requestKey);
-        if (!request) {
-          if (activeQrRequest) activeQrRequest.abort();
-          const controller = new AbortController();
-          activeQrRequest = controller;
-          activeQrAmount = amount;
-          request = api(`/api/wallet/generate-qr?amount=${encodeURIComponent(amount)}`, { signal: controller.signal })
-            .then(result => {
-              depositQrCache.set(amount, result);
-              if (depositQrCache.size > 50) depositQrCache.delete(depositQrCache.keys().next().value);
-              return result;
-            })
-            .finally(() => {
-              if (depositQrInflight.get(requestKey) === request) depositQrInflight.delete(requestKey);
-              if (activeQrRequest === controller) {
-                activeQrRequest = null;
-                activeQrAmount = null;
-              }
-            });
-          depositQrInflight.set(requestKey, request);
-        }
-        data = await request;
+      const requestKey = String(amount);
+      let request = depositQrInflight.get(requestKey);
+      if (!request) {
+        if (activeQrRequest) activeQrRequest.abort();
+        const controller = new AbortController();
+        activeQrRequest = controller;
+        activeQrAmount = amount;
+        request = api(`/api/wallet/generate-qr?amount=${encodeURIComponent(amount)}`, { signal: controller.signal })
+          .finally(() => {
+            if (depositQrInflight.get(requestKey) === request) depositQrInflight.delete(requestKey);
+            if (activeQrRequest === controller) {
+              activeQrRequest = null;
+              activeQrAmount = null;
+            }
+          });
+        depositQrInflight.set(requestKey, request);
       }
+      const data = await request;
 
       const upiUrl = typeof data.upiUrl === 'string' ? data.upiUrl.trim() : '';
       const hasUpiLink = /^upi:\/\/pay\?/i.test(upiUrl);
@@ -268,7 +259,9 @@
       qrImage.alt = 'UPI payment QR';
       const note = document.createElement('p');
       note.className = 'muted';
-      note.textContent = 'UPI app na khule to QR code ko doosre phone se scan karein. Balance approval ke baad credit hoga.';
+      note.textContent = data.qrMode === 'IMAGE'
+        ? 'Uploaded QR scan karne ke baad payment app mein payee aur amount verify karein. Balance approval ke baad credit hoga.'
+        : 'UPI app na khule to QR code ko doosre phone se scan karein. Balance approval ke baad credit hoga.';
       qrArea.replaceChildren(...(hasUpiLink ? [openUpi, qrImage, note] : [qrImage, note]));
       el('depositForm').hidden = false;
       el('depositForm').dataset.amount = amount;
@@ -319,24 +312,40 @@
     if (qrDialog.dataset.upiUrl.startsWith('upi://pay?')) {
       upiButton.href = qrDialog.dataset.upiUrl;
       upiButton.removeAttribute('aria-disabled');
+      upiButton.hidden = false;
     } else {
       upiButton.removeAttribute('href');
       upiButton.setAttribute('aria-disabled', 'true');
+      upiButton.hidden = true;
     }
     if (!qrDialog.open) qrDialog.showModal();
   }
 
   const qrObserver = new MutationObserver(presentQr);
   qrObserver.observe(qrArea, { childList: true, subtree: true });
-  el('downloadDepositQr').addEventListener('click', () => {
+  el('downloadDepositQr').addEventListener('click', async () => {
     const image = el('depositQrImage');
-    if (!image.src.startsWith('data:image/')) return;
-    const link = document.createElement('a');
-    link.href = image.src;
-    link.download = `KhiladiAdda24-Deposit-${amountInput.value}.png`;
-    document.body.append(link);
-    link.click();
-    link.remove();
+    if (!image.src) return;
+    let downloadUrl = image.src;
+    let objectUrl = '';
+    try {
+      if (!downloadUrl.startsWith('data:image/')) {
+        const response = await fetch(downloadUrl, { cache: 'no-store' });
+        if (!response.ok) throw new Error('QR download nahi ho saka.');
+        objectUrl = URL.createObjectURL(await response.blob());
+        downloadUrl = objectUrl;
+      }
+      const link = document.createElement('a');
+      link.href = downloadUrl;
+      link.download = `KhiladiAdda24-Deposit-${amountInput.value}.png`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+    } catch (error) {
+      notify(error.message || 'QR download nahi ho saka.', true);
+    } finally {
+      if (objectUrl) window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    }
   });
   el('continueDeposit').addEventListener('click', () => {
     qrDialog.close();

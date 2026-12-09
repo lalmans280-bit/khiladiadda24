@@ -10,6 +10,7 @@ const multer = require('multer');
 const QRCode = require('qrcode');
 const axios = require('axios');
 const { sendTwoFactorOtp } = require('./lib/twofactor');
+const { buildDepositUpiUrl, isValidDepositQrImage } = require('./lib/deposit-qr');
 const jwt = require('jsonwebtoken');
 const { Server } = require('socket.io');
 const { pipeline } = require('stream/promises');
@@ -57,7 +58,7 @@ const MIN_BATTLE_ENTRY_AMOUNT = 100;
 const BATTLE_ENTRY_STEP = 50;
 const MAX_BATTLE_ENTRY_AMOUNT = 50000;
 const MINIMUM_DEPOSIT_AMOUNT = 100;
-const DEPOSIT_UPI_PAYEE_NAME = 'khiladiadda24.com';
+const DEPOSIT_UPI_PAYEE_NAME = 'KhiladiAdda24.com';
 const SiteSettings = require('./models/site-settings');
 const SupportMessage = require('./models/support-message');
 
@@ -1047,8 +1048,14 @@ app.get('/api/admin/deposit-upi', requireAdmin, async (req, res) => {
   try {
     const depositUpiId = await getDepositUpiId();
     const preview = depositUpiId ? await createDepositQr(depositUpiId, MINIMUM_DEPOSIT_AMOUNT) : null;
+    const settings = await SiteSettings.findById('support-contact').select('depositQrMode depositQrPath').lean();
     res.set('Cache-Control', 'no-store');
-    res.json({ depositUpiId, qrImage: preview?.qrImage || '' });
+    res.json({
+      depositUpiId,
+      qrMode: settings?.depositQrMode === 'IMAGE' && settings?.depositQrPath ? 'IMAGE' : 'UPI',
+      qrImage: preview?.qrImage || '',
+      uploadedQrUrl: settings?.depositQrPath ? '/api/public/deposit-qr' : ''
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -1065,7 +1072,7 @@ app.post('/api/admin/deposit-upi', requireAdmin, async (req, res) => {
   try {
     await SiteSettings.findByIdAndUpdate(
       'support-contact',
-      { $set: { depositUpiId } },
+      { $set: { depositUpiId, depositQrMode: 'UPI' } },
       { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
     );
     cachedDepositUpiId = depositUpiId;
@@ -1074,6 +1081,110 @@ app.post('/api/admin/deposit-upi', requireAdmin, async (req, res) => {
     res.json({ message: 'Deposit UPI ID save ho gaya.', depositUpiId });
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/admin/deposit-qr', requireAdmin, (req, res, next) => {
+  if (mongoose.connection.readyState !== 1) {
+    return res.status(503).json({ error: mongoUnavailableMessage() });
+  }
+  next();
+}, persistUploads(upload.single('depositQr')), async (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'QR image select karein.' });
+  const file = req.file;
+  try {
+    const header = await fs.promises.readFile(file.path).then(buffer => buffer.subarray(0, 12));
+    if (!isValidDepositQrImage(file.mimetype, header)) {
+      await deleteStoredUpload(file.filename);
+      return res.status(400).json({ error: 'Valid PNG, JPG ya WebP QR image upload karein.' });
+    }
+
+    const previousSettings = await SiteSettings.findById('support-contact').select('depositQrPath').lean();
+    await SiteSettings.findByIdAndUpdate(
+      'support-contact',
+      { $set: { depositQrPath: file.filename, depositQrMode: 'IMAGE' } },
+      { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
+    );
+    if (previousSettings?.depositQrPath && previousSettings.depositQrPath !== file.filename) {
+      try {
+        const currentSettings = await SiteSettings.findById('support-contact').select('depositQrPath').lean();
+        if (currentSettings?.depositQrPath !== previousSettings.depositQrPath) {
+          await deleteStoredUpload(previousSettings.depositQrPath);
+        }
+      } catch (error) {
+        console.error('Could not remove the replaced deposit QR image:', error);
+      }
+    }
+    res.set('Cache-Control', 'no-store');
+    res.json({ message: 'Uploaded QR ab deposits ke liye active hai.' });
+  } catch (err) {
+    try {
+      await deleteStoredUpload(file.filename);
+    } catch (cleanupError) {
+      console.error('Could not remove a failed deposit QR upload:', cleanupError);
+    }
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/admin/deposit-qr/use', requireAdmin, async (req, res) => {
+  if (mongoose.connection.readyState !== 1) {
+    return res.status(503).json({ error: mongoUnavailableMessage() });
+  }
+  try {
+    const settings = await SiteSettings.findById('support-contact').select('depositQrPath').lean();
+    if (!settings?.depositQrPath) {
+      return res.status(400).json({ error: 'Pehle QR image upload karein.' });
+    }
+    await SiteSettings.findByIdAndUpdate(
+      'support-contact',
+      { $set: { depositQrMode: 'IMAGE' } },
+      { runValidators: true }
+    );
+    res.json({ message: 'Uploaded QR ab deposits ke liye active hai.' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/admin/deposit-qr', requireAdmin, async (req, res) => {
+  if (mongoose.connection.readyState !== 1) {
+    return res.status(503).json({ error: mongoUnavailableMessage() });
+  }
+  try {
+    const settings = await SiteSettings.findByIdAndUpdate(
+      'support-contact',
+      { $set: { depositQrMode: 'UPI', depositQrPath: '' } },
+      { new: false, upsert: true, runValidators: true, setDefaultsOnInsert: true }
+    ).select('depositQrPath').lean();
+    if (settings?.depositQrPath) {
+      try {
+        const currentSettings = await SiteSettings.findById('support-contact').select('depositQrPath').lean();
+        if (currentSettings?.depositQrPath !== settings.depositQrPath) {
+          await deleteStoredUpload(settings.depositQrPath);
+        }
+      } catch (error) {
+        console.error('Could not remove the deposit QR image:', error);
+      }
+    }
+    res.json({ message: 'Uploaded QR remove ho gaya. UPI ID wala QR active hai.' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/public/deposit-qr', async (req, res) => {
+  if (mongoose.connection.readyState !== 1) {
+    return res.status(503).end();
+  }
+  try {
+    const settings = await SiteSettings.findById('support-contact').select('depositQrPath').lean();
+    if (!settings?.depositQrPath || !(await sendUploadedFile(settings.depositQrPath, res, 'public, no-store'))) {
+      return res.status(404).end();
+    }
+  } catch (err) {
+    console.error('Could not serve the active deposit QR image:', err);
+    res.status(500).end();
   }
 });
 
@@ -3058,7 +3169,7 @@ async function getDepositUpiId() {
 }
 
 async function createDepositQr(depositUpiId, depositAmount) {
-  const upiUrl = `upi://pay?${new URLSearchParams({ pa: depositUpiId, pn: DEPOSIT_UPI_PAYEE_NAME, am: String(depositAmount), cu: 'INR' })}`;
+  const upiUrl = buildDepositUpiUrl(depositUpiId, depositAmount, DEPOSIT_UPI_PAYEE_NAME);
   const cacheKey = `${depositUpiId}|${DEPOSIT_UPI_PAYEE_NAME}|${depositAmount}`;
   const cachedQr = generatedDepositQrCache.get(cacheKey);
   if (cachedQr && cachedQr.expiresAt > Date.now()) return { qrImage: cachedQr.qrImage, upiUrl };
@@ -3087,11 +3198,18 @@ app.get('/api/wallet/generate-qr', requireUser, async (req, res) => {
     return res.status(400).json({ error: `Minimum deposit ₹${MINIMUM_DEPOSIT_AMOUNT} hai` });
   }
   try {
+    const settings = mongoose.connection.readyState === 1
+      ? await SiteSettings.findById('support-contact').select('depositQrMode depositQrPath').lean()
+      : null;
+    if (settings?.depositQrMode === 'IMAGE' && settings.depositQrPath) {
+      res.set('Cache-Control', 'private, no-store');
+      return res.json({ qrImage: '/api/public/deposit-qr', upiUrl: '', qrMode: 'IMAGE' });
+    }
     const adminUPI = await getDepositUpiId();
     if (!adminUPI) return res.status(503).json({ error: 'Admin UPI ID configure nahi hai' });
     const paymentQr = await createDepositQr(adminUPI, depositAmount);
     res.set('Cache-Control', 'private, no-store');
-    res.json(paymentQr);
+    res.json({ ...paymentQr, qrMode: 'UPI' });
   } catch (err) {
     res.status(500).json({ error: 'QR generate fail hua' });
   }
