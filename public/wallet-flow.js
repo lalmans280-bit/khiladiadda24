@@ -118,18 +118,18 @@
   const description = form.closest('.panel')?.querySelector('p.muted');
   if (description) description.textContent = '₹500 minimum; ₹100 ke steps mein (₹500, ₹600, ₹700...). Withdraw ke liye approved KYC zaroori hai.';
   const battleDescription = document.querySelector('#view-battles .panel p.muted');
-  if (battleDescription) battleDescription.textContent = 'Minimum entry ₹50 aur wallet balance mein poori entry honi chahiye. Ludo Classic Ludo King app mein khelein; host room code share karega.';
+  if (battleDescription) battleDescription.textContent = 'Minimum entry ₹100 aur wallet balance mein poori entry honi chahiye. Ludo Classic Ludo King app mein khelein; host room code share karega.';
 
   document.addEventListener('click', event => {
     const joinButton = event.target.closest('[data-join]');
     if (joinButton) {
       app.playAlertTone?.();
       const amountText = joinButton.closest('.match')?.querySelector('.amount')?.textContent || '';
-      window.pendingEntryAmount = Number(amountText.replace(/[^0-9]/g, '')) || 50;
+      window.pendingEntryAmount = Number(amountText.replace(/[^0-9]/g, '')) || 100;
     }
   }, true);
   document.addEventListener('submit', event => {
-    if (event.target.id === 'createForm') window.pendingEntryAmount = Number(el('entryAmount').value) || 50;
+    if (event.target.id === 'createForm') window.pendingEntryAmount = Number(el('entryAmount').value) || 100;
   }, true);
 
   form.addEventListener('submit', async event => {
@@ -204,6 +204,100 @@
 
   const qrButton = qrForm.querySelector('button[type="submit"]');
   if (qrButton) qrButton.textContent = 'Deposit · Show QR';
+  const depositQrCache = new Map();
+  const depositQrInflight = new Map();
+  let activeQrRequest = null;
+  let activeQrAmount = null;
+  let qrSubmissionId = 0;
+  const qrButtonLabel = qrButton?.textContent || '';
+  qrForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const submissionId = ++qrSubmissionId;
+    const amount = Number(amountInput.value);
+    if (activeQrRequest && activeQrAmount !== amount) {
+      activeQrRequest.abort();
+      depositQrInflight.delete(String(activeQrAmount));
+      activeQrRequest = null;
+      activeQrAmount = null;
+    }
+    if (!Number.isInteger(amount) || amount < 100 || amount > 1000000) {
+      notify('Deposit minimum ₹100 hai.', true);
+      qrButton.textContent = qrButtonLabel;
+      return;
+    }
+
+    qrButton.textContent = 'QR ban raha hai...';
+    try {
+      let data = depositQrCache.get(amount);
+      if (!data) {
+        const requestKey = String(amount);
+        let request = depositQrInflight.get(requestKey);
+        if (!request) {
+          if (activeQrRequest) activeQrRequest.abort();
+          const controller = new AbortController();
+          activeQrRequest = controller;
+          activeQrAmount = amount;
+          request = api(`/api/wallet/generate-qr?amount=${encodeURIComponent(amount)}`, { signal: controller.signal })
+            .then(result => {
+              depositQrCache.set(amount, result);
+              if (depositQrCache.size > 50) depositQrCache.delete(depositQrCache.keys().next().value);
+              return result;
+            })
+            .finally(() => {
+              if (depositQrInflight.get(requestKey) === request) depositQrInflight.delete(requestKey);
+              if (activeQrRequest === controller) {
+                activeQrRequest = null;
+                activeQrAmount = null;
+              }
+            });
+          depositQrInflight.set(requestKey, request);
+        }
+        data = await request;
+      }
+
+      const upiLink = new URL(data.upiUrl);
+      if (upiLink.protocol !== 'upi:' || upiLink.hostname !== 'pay') throw new Error('UPI app link nahi mila.');
+      qrArea.dataset.upiUrl = upiLink.href;
+      const openUpi = document.createElement('a');
+      openUpi.className = 'btn green';
+      openUpi.href = upiLink.href;
+      openUpi.textContent = 'Mobile par UPI app kholein';
+      const qrImage = document.createElement('img');
+      qrImage.className = 'qr';
+      qrImage.src = data.qrImage;
+      qrImage.alt = 'UPI payment QR';
+      const note = document.createElement('p');
+      note.className = 'muted';
+      note.textContent = 'UPI app na khule to QR code ko doosre phone se scan karein. Balance approval ke baad credit hoga.';
+      qrArea.replaceChildren(openUpi, qrImage, note);
+      el('depositForm').hidden = false;
+      el('depositForm').dataset.amount = amount;
+      notify('Payment options ready hain.');
+    } catch (error) {
+      if (error.name !== 'AbortError') notify(error.message || 'QR generate nahi hua.', true);
+    } finally {
+      if (submissionId === qrSubmissionId) qrButton.textContent = qrButtonLabel;
+    }
+  });
+  let autoQrTimer;
+  let autoQrAmount = '';
+  const scheduleAutoQr = () => {
+    window.clearTimeout(autoQrTimer);
+    const amount = Number(amountInput.value);
+    if (!Number.isInteger(amount) || amount < 100) {
+      autoQrAmount = '';
+      return;
+    }
+    const amountKey = String(amount);
+    if (amountKey === autoQrAmount) return;
+    autoQrTimer = window.setTimeout(() => {
+      if (Number(amountInput.value) !== amount) return;
+      autoQrAmount = amountKey;
+      qrForm.requestSubmit(qrButton);
+    }, 120);
+  };
+  amountInput.addEventListener('input', scheduleAutoQr);
+  amountInput.addEventListener('change', scheduleAutoQr);
   const dialogStyle = document.createElement('style');
   dialogStyle.textContent = '.deposit-qr-dialog{width:min(380px,calc(100vw - 32px));padding:20px;border:1px solid #69744c;border-radius:14px;color:#f2f5ef;background:#18232b;text-align:center;box-shadow:0 20px 70px #000a}.deposit-qr-dialog::backdrop{background:#05090dcc;backdrop-filter:blur(4px)}.deposit-qr-dialog img{display:block;width:min(260px,100%);aspect-ratio:1;object-fit:contain;margin:16px auto;padding:10px;border-radius:8px;background:white}.deposit-qr-dialog p{color:#a8b2b0}.deposit-qr-actions{display:grid;gap:8px}.deposit-qr-actions .btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:44px;margin:0;text-decoration:none}';
   document.head.append(dialogStyle);
