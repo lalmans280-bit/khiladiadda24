@@ -255,12 +255,12 @@
         data = await request;
       }
 
-      const upiLink = new URL(data.upiUrl);
-      if (upiLink.protocol !== 'upi:' || upiLink.hostname !== 'pay') throw new Error('UPI app link nahi mila.');
-      qrArea.dataset.upiUrl = upiLink.href;
+      const upiUrl = typeof data.upiUrl === 'string' ? data.upiUrl.trim() : '';
+      const hasUpiLink = /^upi:\/\/pay\?/i.test(upiUrl);
+      qrArea.dataset.upiUrl = hasUpiLink ? upiUrl : '';
       const openUpi = document.createElement('a');
       openUpi.className = 'btn green';
-      openUpi.href = upiLink.href;
+      openUpi.href = upiUrl;
       openUpi.textContent = 'Mobile par UPI app kholein';
       const qrImage = document.createElement('img');
       qrImage.className = 'qr';
@@ -269,10 +269,10 @@
       const note = document.createElement('p');
       note.className = 'muted';
       note.textContent = 'UPI app na khule to QR code ko doosre phone se scan karein. Balance approval ke baad credit hoga.';
-      qrArea.replaceChildren(openUpi, qrImage, note);
+      qrArea.replaceChildren(...(hasUpiLink ? [openUpi, qrImage, note] : [qrImage, note]));
       el('depositForm').hidden = false;
       el('depositForm').dataset.amount = amount;
-      notify('Payment options ready hain.');
+      notify(hasUpiLink ? 'Payment options ready hain.' : 'QR ready hai. Ise kisi doosre phone se scan karein.');
     } catch (error) {
       if (error.name !== 'AbortError') notify(error.message || 'QR generate nahi hua.', true);
     } finally {
