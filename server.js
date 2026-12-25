@@ -11,6 +11,7 @@ const QRCode = require('qrcode');
 const axios = require('axios');
 const jwt = require('jsonwebtoken');
 const { Server } = require('socket.io');
+const { sendTwoFactorOtp } = require('./lib/twofactor');
 
 // Models
 const User = require('./models/user');
