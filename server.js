@@ -11,7 +11,7 @@ const QRCode = require('qrcode');
 const axios = require('axios');
 const jwt = require('jsonwebtoken');
 const { Server } = require('socket.io');
-const { sendTwoFactorOtp } = require('./lib/twofactor');
+const { sendApiKingOtp } = require('./lib/api-king');
 
 // Models
 const User = require('./models/user');
@@ -745,9 +745,9 @@ async function getOtpRecord(phone, otp) {
   return { phone: cleanedPhone, otp, username: cached.username || '', referralCode: cached.referralCode || '' };
 }
 
-// Helper: 2Factor OTP SMS Gateway
+// Helper: Api-King OTP SMS Gateway
 async function sendSMS(phone, otp) {
-  return sendTwoFactorOtp(process.env.TWO_FACTOR_API_KEY, phone, otp);
+  return sendApiKingOtp(process.env.API_KING_API_KEY, phone, otp);
 }
 
 // ================= AUTH ROUTES ================= //
@@ -797,13 +797,29 @@ app.post('/api/auth/send-otp', async (req, res) => {
       } catch (cleanupError) {
         console.error('OTP record cleanup failed:', cleanupError.code || cleanupError.name || 'UNKNOWN');
       }
-      const error = smsResult.reason === 'INVALID_KEY'
-        ? '2Factor ne configured API key reject ki. Render Environment me TWO_FACTOR_API_KEY verify karein.'
-        : smsResult.reason === 'MISSING_API_KEY'
-          ? '2Factor API key configured nahi hai. Render Environment me TWO_FACTOR_API_KEY set karein.'
-          : smsResult.reason === 'TIMEOUT'
-            ? '2Factor response nahi de raha. Kuch der baad dobara OTP try karein.'
-            : `2Factor OTP request fail hui (HTTP ${smsResult.status || 'unknown'}). API access aur mobile number check karein.`;
+      let error;
+      switch (smsResult.reason) {
+        case 'INVALID_KEY':
+          error = 'Api-King ne configured API key reject ki. Render Environment me API_KING_API_KEY verify karein.';
+          break;
+        case 'MISSING_API_KEY':
+          error = 'Api-King API key configured nahi hai. Render Environment me API_KING_API_KEY set karein.';
+          break;
+        case 'SUBSCRIPTION_INACTIVE':
+          error = 'Api-King OTP subscription active nahi hai. Api-King account me OTP service plan check karein.';
+          break;
+        case 'QUOTA_EXCEEDED':
+          error = 'Api-King OTP quota khatam ho gaya hai. OTP plan quota check karein.';
+          break;
+        case 'RATE_LIMITED':
+          error = 'Api-King OTP rate limit hit hui. Thodi der baad dobara try karein.';
+          break;
+        case 'TIMEOUT':
+          error = 'Api-King response nahi de raha. Kuch der baad dobara OTP try karein.';
+          break;
+        default:
+          error = `Api-King OTP request fail hui (HTTP ${smsResult.status || 'unknown'}). API access aur mobile number check karein.`;
+      }
       return res.status(503).json({ error });
     }
 
