@@ -136,8 +136,9 @@
       <form id="phoneForm" novalidate>
         <label for="phone">Mobile number</label>
         <input type="tel" id="phone" name="phone" placeholder="10 digit mobile number" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" autocomplete="tel-national" required>
-        <label for="referralCode">Referral ID <span style="color:#827b74;font-weight:400">(optional)</span></label>
+        <label id="referralCodeLabel" for="referralCode">Referral ID <span style="color:#827b74;font-weight:400">(optional)</span></label>
         <input type="text" id="referralCode" name="referralCode" placeholder="8 character referral ID" maxlength="8" autocomplete="off" autocapitalize="characters">
+        <p id="referralCommissionHint" class="security-note">Referral ID use karne par code share karne wale ko aapke har completed game ke entry amount ka 3% commission milega.</p>
         <button id="otpSendBtn" type="submit">Continue with mobile &rsaquo;</button>
         <p class="security-note">A one-time password will be sent to verify your mobile.</p>
       </form>
@@ -165,6 +166,9 @@
     const formHint = document.getElementById('formHint');
     const message = document.getElementById('msg');
     const loginMode = new URLSearchParams(location.search).get('admin') === '1' ? 'admin' : 'player';
+    const referralCodeLabel = document.getElementById('referralCodeLabel');
+    const referralCodeInput = document.getElementById('referralCode');
+    const referralCommissionHint = document.getElementById('referralCommissionHint');
     function playerDestination() {
       const next = new URLSearchParams(location.search).get('next');
       if (!next) return '/index.html';
@@ -180,6 +184,9 @@
     document.getElementById(`${loginMode}ModeLink`).setAttribute('aria-current', 'page');
     formHint.textContent = loginMode === 'admin' ? 'Admin panel ke liye allowlisted mobile number se login karein.' : '';
     formHint.hidden = loginMode !== 'admin';
+    referralCodeLabel.hidden = loginMode === 'admin';
+    referralCodeInput.hidden = loginMode === 'admin';
+    referralCommissionHint.hidden = loginMode === 'admin';
     document.getElementById('otpVerifyBtn').textContent = verifyButtonLabel;
 
     function setMessage(text, isError = false) {

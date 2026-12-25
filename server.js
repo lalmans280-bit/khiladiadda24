@@ -98,6 +98,54 @@ async function findUserByReferralCode(referralCode) {
   return null;
 }
 
+async function linkUserToReferrer(user, referralCode) {
+  const referrer = await findUserByReferralCode(referralCode);
+  if (!referrer) {
+    const error = new Error('Referral ID nahi mili. Code dobara check karein.');
+    error.statusCode = 400;
+    throw error;
+  }
+  if (String(user._id) === String(referrer._id)) {
+    const error = new Error('Apni Referral ID khud use nahi kar sakte.');
+    error.statusCode = 400;
+    throw error;
+  }
+  if (user.isAdmin || user.isPrimaryAdmin) {
+    const error = new Error('Referral ID sirf player account ke liye hai.');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const currentReferrerId = String(user.referredBy?._id || user.referredBy || '');
+  if (currentReferrerId) {
+    if (currentReferrerId === String(referrer._id)) return user;
+    const error = new Error('Is player account par pehle se doosri Referral ID lagi hai.');
+    error.statusCode = 409;
+    throw error;
+  }
+
+  if (mongoose.connection.readyState === 1) {
+    const linkedUser = await User.findOneAndUpdate(
+      { _id: user._id, referredBy: null },
+      { $set: { referredBy: referrer._id } },
+      { new: true }
+    );
+    if (linkedUser) return linkedUser;
+
+    const latestUser = await User.findById(user._id);
+    const latestReferrerId = String(latestUser?.referredBy?._id || latestUser?.referredBy || '');
+    if (latestUser && latestReferrerId === String(referrer._id)) return latestUser;
+    const error = new Error('Referral ID link nahi ho payi. Dobara try karein.');
+    error.statusCode = 409;
+    throw error;
+  }
+
+  user.referredBy = referrer._id;
+  memoryStore.users.set(normalizePhone(user.phone), user);
+  memoryStore.userById.set(String(user._id), user);
+  return user;
+}
+
 async function requireAdmin(req, res, next) {
   const header = req.headers.authorization || '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : '';
@@ -767,6 +815,9 @@ app.post('/api/auth/send-otp', async (req, res) => {
   if (referralCode && !/^[A-Z0-9]{8}$/.test(referralCode)) {
     return res.status(400).json({ error: 'Referral ID 8 characters ki honi chahiye' });
   }
+  if (loginMode === 'admin' && referralCode) {
+    return res.status(400).json({ error: 'Referral ID sirf player login ke liye hai.' });
+  }
 
   const testLoginPhone = getConfiguredTestLoginPhone();
   const testLoginOtp = getConfiguredTestLoginOtp();
@@ -775,10 +826,19 @@ app.post('/api/auth/send-otp', async (req, res) => {
   try {
     const existingUser = await findUserByPhone(phone);
     const referralExists = referralCode ? await findUserByReferralCode(referralCode) : null;
-    if (!existingUser && referralCode && !referralExists) {
+    if (referralCode && !referralExists) {
       return res.status(400).json({ error: 'Referral ID nahi mili. Code dobara check karein.' });
     }
-    await saveOtpRecord(phone, otp, { referralCode: existingUser ? '' : referralCode });
+    if (existingUser && referralExists) {
+      if (String(existingUser._id) === String(referralExists._id)) {
+        return res.status(400).json({ error: 'Apni Referral ID khud use nahi kar sakte.' });
+      }
+      const currentReferrerId = String(existingUser.referredBy?._id || existingUser.referredBy || '');
+      if (currentReferrerId && currentReferrerId !== String(referralExists._id)) {
+        return res.status(409).json({ error: 'Is player account par pehle se doosri Referral ID lagi hai.' });
+      }
+    }
+    await saveOtpRecord(phone, otp, { referralCode });
 
     if (isTestLoginEnabled() && phone === testLoginPhone) {
       return res.json({ message: `Test login enabled. Use OTP ${testLoginOtp}` });
@@ -860,13 +920,15 @@ app.post('/api/auth/verify-otp', async (req, res) => {
 
     let user = await findUserByPhone(cleanedPhone);
     const isNewUser = !user;
+    const referralCode = String(record.referralCode || '').trim().toUpperCase();
+    const existingReferral = referralCode ? await findUserByReferralCode(referralCode) : null;
+    if (referralCode && !existingReferral) {
+      return res.status(400).json({ error: 'Referral ID ab valid nahi hai. OTP dobara request karein.' });
+    }
     if (!user) {
-      const referralCode = String(record.referralCode || '').trim().toUpperCase();
-      const existingReferral = referralCode ? await findUserByReferralCode(referralCode) : null;
-      if (referralCode && !existingReferral) {
-        return res.status(400).json({ error: 'Referral ID ab valid nahi hai. OTP dobara request karein.' });
-      }
-      user = await createUserRecord(cleanedPhone, loginMode === 'admin' ? '' : generateRandomName(), referralCode);
+      user = await createUserRecord(cleanedPhone, loginMode === 'admin' ? '' : generateRandomName(), loginMode === 'admin' ? '' : referralCode);
+    } else if (loginMode === 'player' && referralCode) {
+      user = await linkUserToReferrer(user, referralCode);
     }
     if (!isAdminPhone(cleanedPhone) && user.isBlocked) {
       return res.status(403).json({ error: 'Aapka player account admin ne block kiya hai.' });
@@ -908,7 +970,7 @@ app.post('/api/auth/verify-otp', async (req, res) => {
       }
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(err.statusCode || 500).json({ error: err.message });
   }
 });
 
