@@ -10,6 +10,7 @@ const siteSettingsSchema = new mongoose.Schema({
   supportNumber: { type: String, default: '79557295' },
   whatsappNumber: { type: String, default: '79557295' },
   depositUpiId: { type: String, default: '' },
+  withdrawalNotice: { type: String, default: '', maxlength: 120, trim: true },
   brandLogoPath: { type: String, default: '' },
   appIcon192Path: { type: String, default: '' },
   appIcon512Path: { type: String, default: '' },

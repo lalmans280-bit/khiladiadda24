@@ -517,6 +517,55 @@ app.post('/api/admin/deposit-upi', requireAdmin, async (req, res) => {
   }
 });
 
+app.get('/api/withdrawal-notice', async (req, res) => {
+  if (mongoose.connection.readyState !== 1) {
+    return res.status(503).json({ error: mongoUnavailableMessage() });
+  }
+  try {
+    const settings = await SiteSettings.findById('support-contact').select('withdrawalNotice').lean();
+    res.set('Cache-Control', 'no-store');
+    res.json({ text: settings?.withdrawalNotice || '' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/admin/withdrawal-notice', requireAdmin, async (req, res) => {
+  if (mongoose.connection.readyState !== 1) {
+    return res.status(503).json({ error: mongoUnavailableMessage() });
+  }
+  try {
+    const settings = await SiteSettings.findById('support-contact').select('withdrawalNotice').lean();
+    res.set('Cache-Control', 'no-store');
+    res.json({ text: settings?.withdrawalNotice || '' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/admin/withdrawal-notice', requireAdmin, async (req, res) => {
+  if (mongoose.connection.readyState !== 1) {
+    return res.status(503).json({ error: mongoUnavailableMessage() });
+  }
+  if (typeof req.body?.text !== 'string') {
+    return res.status(400).json({ error: 'Hindi mein ek line ka notice likhein.' });
+  }
+  const text = req.body.text.replace(/\s+/g, ' ').trim();
+  if (text.length > 120) {
+    return res.status(400).json({ error: 'Notice 120 characters se chhota hona chahiye.' });
+  }
+  try {
+    await SiteSettings.findByIdAndUpdate(
+      'support-contact',
+      { $set: { withdrawalNotice: text } },
+      { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
+    );
+    res.json({ message: text ? 'Withdrawal notice save ho gaya.' : 'Withdrawal notice hata diya gaya.', text });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 app.get('/api/player-copy', async (req, res) => {
   try {
     const settings = mongoose.connection.readyState === 1
