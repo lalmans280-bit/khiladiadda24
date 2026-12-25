@@ -751,7 +751,7 @@ async function sendSMS(phone, otp) {
       route: 'sms'
     }, {
       headers: {
-        Authorization: `Bearer ${apiKey}`,
+        Authorization: apiKey,
         'Content-Type': 'application/json',
         Accept: 'application/json'
       },
@@ -824,9 +824,9 @@ app.post('/api/auth/send-otp', async (req, res) => {
         console.error('OTP record cleanup failed:', cleanupError.code || cleanupError.name || 'UNKNOWN');
       }
       const error = smsResult.reason === 'INVALID_KEY'
-        ? 'API King ne configured API key reject ki. deployment environment me API_KING_API_KEY check karke server restart/redeploy karein.'
+        ? 'API King ne configured API key reject ki. Deployment environment me API_KING_API_KEY check karke server restart/redeploy karein.'
         : smsResult.reason === 'MISSING_OR_PLACEHOLDER_KEY'
-          ? 'SMS API key configured nahi hai. deployment environment me API_KING_API_KEY set karke server restart/redeploy karein.'
+          ? 'SMS API key configured nahi hai. Deployment environment me API_KING_API_KEY set karke server restart/redeploy karein.'
           : smsResult.reason === 'ENDPOINT_NOT_FOUND'
             ? 'API King OTP endpoint nahi mila. Provider se sahi endpoint confirm karein.'
             : smsResult.reason === 'TIMEOUT'
