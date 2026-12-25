@@ -806,6 +806,9 @@ app.post('/api/auth/send-otp', async (req, res) => {
         case 'INVALID_KEY':
           error = 'Api-King ne configured API key reject ki. Render Environment me API_KING_API_KEY verify karein.';
           break;
+        case 'AUTH_HEADER_MISSING':
+          error = 'Api-King request me API key header accept nahi hua. API_KING_API_KEY raw key ho, Bearer prefix ke bina.';
+          break;
         case 'MISSING_API_KEY':
           error = 'Api-King API key configured nahi hai. Render Environment me API_KING_API_KEY set karein.';
           break;

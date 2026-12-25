@@ -18,6 +18,7 @@ test('sends the supplied OTP through Api-King and accepts its success response',
   assert.deepEqual(result, { sent: true });
   assert.equal(requestUrl, 'https://api.api-king.com/api/v1/otp/send');
   assert.deepEqual(requestBody, { number: '9876543210', otp: '123456', route: 'sms' });
+  assert.equal(requestOptions.headers.Authorization, 'test-key');
   assert.equal(requestOptions.headers['x-api-key'], 'test-key');
   assert.equal(requestOptions.timeout, 30000);
 });
@@ -44,6 +45,18 @@ test('treats a provider-level invalid-key response as a rejected key', async () 
   });
 
   assert.deepEqual(result, { sent: false, reason: 'INVALID_KEY', status: 401 });
+});
+
+test('reports when the provider did not recognize an authentication header', async () => {
+  const result = await sendApiKingOtp('test-key', '9876543210', '123456', {
+    async post() {
+      const error = new Error('request failed');
+      error.response = { status: 401, data: { status: 'error', code: 'AUTH_HEADER_MISSING' } };
+      throw error;
+    }
+  });
+
+  assert.deepEqual(result, { sent: false, reason: 'AUTH_HEADER_MISSING', status: 401 });
 });
 
 test('does not treat an HTTP success with provider error status as a sent OTP', async () => {
