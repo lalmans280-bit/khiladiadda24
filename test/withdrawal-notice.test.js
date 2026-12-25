@@ -6,7 +6,7 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
 const adminPage = fs.readFileSync(path.join(root, 'public', 'admin.html'), 'utf8');
-const playerPage = fs.readFileSync(path.join(root, 'public', 'deposit.html'), 'utf8');
+const playerPage = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
 const siteSettings = fs.readFileSync(path.join(root, 'models', 'site-settings.js'), 'utf8');
 
 test('admin can save a persistent one-line withdrawal notice for players', () => {
