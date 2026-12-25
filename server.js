@@ -21,6 +21,9 @@ const Deposit = require('./models/deposit');
 const Withdraw = require('./models/withdraw');
 const Kyc = require('./models/kyc');
 const SiteSettings = require('./models/site-settings');
+const SupportMessage = require('./models/support-message');
+const { registerSupportChatRoutes } = require('./lib/support-chat-routes');
+const { registerAdminPlayerSessionRoute } = require('./lib/admin-player-session');
 
 const app = express();
 const server = http.createServer(app);
@@ -314,11 +317,45 @@ const upload = multer({
   limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (req, file, cb) => cb(null, ['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype))
 });
+const supportUpload = multer({
+  storage,
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    if (['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) return cb(null, true);
+    const error = new Error('Unsupported support attachment type');
+    error.code = 'UNSUPPORTED_FILE_TYPE';
+    cb(error);
+  }
+});
 
 // Middlewares
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(express.static('public'));
+
+registerSupportChatRoutes({
+  app,
+  SupportMessage,
+  User,
+  mongoose,
+  jwt,
+  jwtSecret: JWT_SECRET,
+  requireUser,
+  requireAdmin,
+  uploadSingle: supportUpload.single('attachment'),
+  uploadDirectory,
+  io,
+  mongoUnavailableMessage
+});
+
+registerAdminPlayerSessionRoute(app, {
+  User,
+  mongoose,
+  requireAdmin,
+  jwt,
+  jwtSecret: JWT_SECRET,
+  primaryAdminPhone: PRIMARY_ADMIN_PHONE
+});
 
 app.get('/api/site-announcement', (req, res) => {
   res.json({ text: siteAnnouncementText.trim() || 'Welcome to khiladiadda24.com' });
@@ -2374,6 +2411,17 @@ io.on('connection', (socket) => {
       if (payload.role !== 'user' || !mongoose.Types.ObjectId.isValid(String(payload.userId || ''))) return;
       const user = await User.findById(payload.userId).select('isBlocked');
       if (user && !user.isBlocked) socket.join(`player:${String(user._id)}`);
+    } catch {
+      socket.disconnect(true);
+    }
+  });
+  socket.on('register_admin', async ({ token } = {}) => {
+    try {
+      const payload = jwt.verify(String(token || ''), JWT_SECRET);
+      if (payload.role !== 'admin' || !mongoose.Types.ObjectId.isValid(String(payload.userId || ''))) return;
+      const user = await User.findById(payload.userId).select('isAdmin isPrimaryAdmin');
+      const isAdmin = Boolean(user && (user.isPrimaryAdmin || user.isAdmin)) || isAdminPhone(payload.phone || '');
+      if (isAdmin) socket.join('support:admins');
     } catch {
       socket.disconnect(true);
     }
