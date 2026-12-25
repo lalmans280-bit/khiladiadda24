@@ -907,7 +907,9 @@
         const isAdminUser = Boolean(u.isAdmin) || isPrimary;
         const adminLabel = isPrimary ? 'Primary' : isAdminUser ? 'Admin' : 'User';
         const adminAction = isPrimary ? '<button disabled>Primary admin</button>' : isAdminUser ? `<button class="danger" onclick="toggleAdminStatus('${u._id}', false)">Remove admin</button>` : `<button class="secondary" onclick="toggleAdminStatus('${u._id}', true)">Make admin</button>`;
-        table.innerHTML += `<tr><td>${index + 1}</td><td><button type="button" class="player-name-link" onclick="openPlayerHistory('${u._id}')">${escapeHtml(u.username)}</button></td><td>${playerWhatsAppLink(u.phone)}</td><td>₹${Number(u.walletBalance || 0).toLocaleString('en-IN')}</td><td>${u.monthlyRank || '-'}</td><td><strong>${Number(u.monthlyPoints || 0).toLocaleString('en-IN')}</strong><br><small>${Number(u.monthlyGamesPlayed || 0)} completed games</small></td><td>${new Date(u.createdAt).toLocaleString()}</td><td><span class="player-kyc-status ${u.kycStatus === 'APPROVED' ? 'approved' : u.kycStatus === 'PENDING' ? 'pending' : u.kycStatus === 'REJECTED' ? 'rejected' : 'not-submitted'}">${u.kycStatus === 'APPROVED' ? 'Approved' : u.kycStatus === 'PENDING' ? 'Pending review' : u.kycStatus === 'REJECTED' ? 'Rejected' : 'Not submitted'}</span></td><td>${blocked ? 'Blocked' : 'Active'}</td><td>${adminLabel}</td><td><button class="secondary" onclick="openPlayerEditor('${u._id}')">Edit profile</button> <button class="${blocked ? 'unblock-button' : 'block-button'}" onclick="setPlayerBlocked('${u._id}', ${!blocked})">${blocked ? 'Unblock' : 'Block'}</button> ${adminAction}</td></tr>`;
+        const kycLabel = u.kycStatus === 'APPROVED' ? (u.kycVerificationMethod === 'MANUAL_OVERRIDE' ? 'Approved · manual' : 'Approved') : u.kycStatus === 'PENDING' ? 'Pending review' : u.kycStatus === 'REJECTED' ? 'Rejected' : 'Not submitted';
+        const kycAction = u.kycStatus === 'NOT_SUBMITTED' ? ` <button class="secondary" onclick="manualKycApprove('${u._id}')">KYC OK</button>` : '';
+        table.innerHTML += `<tr><td>${index + 1}</td><td><button type="button" class="player-name-link" onclick="openPlayerHistory('${u._id}')">${escapeHtml(u.username)}</button></td><td>${playerWhatsAppLink(u.phone)}</td><td>₹${Number(u.walletBalance || 0).toLocaleString('en-IN')}</td><td>${u.monthlyRank || '-'}</td><td><strong>${Number(u.monthlyPoints || 0).toLocaleString('en-IN')}</strong><br><small>${Number(u.monthlyGamesPlayed || 0)} completed games</small></td><td>${new Date(u.createdAt).toLocaleString()}</td><td><span class="player-kyc-status ${u.kycStatus === 'APPROVED' ? 'approved' : u.kycStatus === 'PENDING' ? 'pending' : u.kycStatus === 'REJECTED' ? 'rejected' : 'not-submitted'}">${kycLabel}</span>${kycAction}</td><td>${blocked ? 'Blocked' : 'Active'}</td><td>${adminLabel}</td><td><button class="secondary" onclick="openPlayerEditor('${u._id}')">Edit profile</button> <button class="${blocked ? 'unblock-button' : 'block-button'}" onclick="setPlayerBlocked('${u._id}', ${!blocked})">${blocked ? 'Unblock' : 'Block'}</button> ${adminAction}</td></tr>`;
       });
     }
 
@@ -1345,10 +1347,9 @@
             <div><small>Withdrawn · paid</small><strong>₹${totalWithdrawals.toLocaleString('en-IN')}</strong></div>
             <div><small>Games played</small><strong>${playedMatches.length} / ${matches.length} total</strong></div>             <div><small>KYC</small><strong>${kyc?.status === 'APPROVED' ? 'Approved' : kyc?.status === 'PENDING' ? 'Pending review' : kyc?.status === 'REJECTED' ? 'Rejected' : 'Not submitted'}</strong></div>
           </div>
-          <h4>KYC Document</h4>
+          <h4>KYC ${kyc?.verificationMethod === 'MANUAL_OVERRIDE' ? 'Manual Review' : 'Document'}</h4>
           <div class="kyc-history-card">
-            ${kyc?.aadhaarNumber ? `<div><small>Aadhaar</small><strong>XXXX XXXX ${escapeHtml(String(kyc.aadhaarNumber).slice(-4))}</strong></div>` : '<div><small>Aadhaar</small><strong>Not submitted</strong></div>'}
-            ${kyc?.aadhaarImage ? `<div><small>Document</small><strong><a href="/api/admin/uploads/${encodeURIComponent(String(kyc.aadhaarImage).split('/').pop())}" target="_blank" rel="noopener noreferrer">View Aadhaar image</a></strong></div>` : '<div><small>Document</small><strong>Not uploaded</strong></div>'}
+            ${kyc?.verificationMethod === 'MANUAL_OVERRIDE' ? `<div><small>Verification method</small><strong>Manual override</strong></div><div><small>Admin reason</small><strong>${escapeHtml(kyc.reviewReason || '')}</strong></div><div><small>Reviewed by</small><strong>${escapeHtml(kyc.reviewedBy?.username || 'Admin')}</strong></div>` : `${kyc?.aadhaarNumber ? `<div><small>Aadhaar</small><strong>XXXX XXXX ${escapeHtml(String(kyc.aadhaarNumber).slice(-4))}</strong></div>` : '<div><small>Aadhaar</small><strong>Not submitted</strong></div>'}${kyc?.aadhaarImage ? `<div><small>Document</small><strong><a href="/api/admin/uploads/${encodeURIComponent(String(kyc.aadhaarImage).split('/').pop())}" target="_blank" rel="noopener noreferrer">View Aadhaar image</a></strong></div>` : '<div><small>Document</small><strong>Not uploaded</strong></div>'}`}
           </div>
           <h4>Deposits</h4><table><tr><th>Date</th><th>Amount</th><th>Status</th></tr>${depositRows}</table>
           <h4>Withdrawals</h4><table><tr><th>Date</th><th>Amount</th><th>Method</th><th>Status</th></tr>${withdrawalRows}</table>
@@ -1526,6 +1527,25 @@
       const data = await res.json();
       alert(data.message || data.error);
       if (res.ok) loadData();
+    }
+
+    async function manualKycApprove(userId) {
+      const reason = prompt('Sirf pehle se verified ya authorized alternative KYC ke liye approve karein. Audit reason likhein; Aadhaar, phone ya OTP number na likhein:');
+      if (reason === null) return;
+      if (reason.trim().length < 10) return alert('Audit reason kam se kam 10 characters ka hona chahiye.');
+      if (!confirm('Kya identity pehle se verify hai aur aap ise manual KYC OK mark karna chahte hain?')) return;
+      try {
+        const res = await adminFetch('/api/admin/kyc-manual-approve', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userId, reason })
+        });
+        const data = await res.json();
+        alert(data.message || data.error);
+        if (res.ok) await Promise.all([loadUsers(), loadData()]);
+      } catch (error) {
+        alert(error.message || 'Manual KYC approval nahi ho paya.');
+      }
     }
 
     function openKycEditor(kycId, aadhaarNumber) {

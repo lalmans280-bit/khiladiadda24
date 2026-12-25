@@ -2010,10 +2010,56 @@ app.post('/api/admin/kyc-status', requireAdmin, async (req, res) => {
 
     kyc.status = status;
     kyc.rejectionReason = status === 'REJECTED' ? String(rejectionReason || 'Image ya Aadhaar details verify nahi hui') : '';
+    kyc.verificationMethod = 'DOCUMENT_REVIEW';
+    kyc.reviewReason = '';
+    kyc.reviewedBy = req.admin.userId;
     kyc.reviewedAt = new Date();
     await kyc.save();
     res.json({ message: status === 'APPROVED' ? 'KYC approve ho gaya' : 'KYC reject ho gaya' });
   } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/admin/kyc-manual-approve', requireAdmin, async (req, res) => {
+  const userId = String(req.body.userId || '');
+  const reason = String(req.body.reason || '').trim();
+  const adminId = String(req.admin?.userId || '');
+  if (!mongoose.Types.ObjectId.isValid(userId)) {
+    return res.status(400).json({ error: 'Valid player ID required hai' });
+  }
+  if (!reason || reason.length < 10 || reason.length > 500 || /\d{6,}/.test(reason)) {
+    return res.status(400).json({ error: '10-500 characters ka reason dein; Aadhaar, phone, ya OTP numbers na daalein' });
+  }
+  if (!mongoose.Types.ObjectId.isValid(adminId)) {
+    return res.status(403).json({ error: 'Manual KYC approval ke liye admin user record required hai' });
+  }
+
+  try {
+    const user = await User.findById(userId).select('_id').lean();
+    if (!user) return res.status(404).json({ error: 'Player nahi mila' });
+    const existing = await Kyc.findOne({ userId }).select('_id status').sort({ createdAt: -1 }).lean();
+    if (existing) {
+      return res.status(409).json({ error: 'KYC record already exists. Existing request ko review karein.' });
+    }
+
+    const reviewedAt = new Date();
+    const kyc = await Kyc.create({
+      userId,
+      aadhaarNumber: '',
+      aadhaarImage: '',
+      status: 'APPROVED',
+      verificationMethod: 'MANUAL_OVERRIDE',
+      reviewReason: reason,
+      reviewedBy: adminId,
+      submittedAt: null,
+      reviewedAt
+    });
+    res.json({ message: 'Manual KYC approval audit ke saath save ho gaya', status: kyc.status });
+  } catch (err) {
+    if (err.code === 11000) {
+      return res.status(409).json({ error: 'Manual KYC approval already exists for this player' });
+    }
     res.status(500).json({ error: err.message });
   }
 });
@@ -2193,7 +2239,25 @@ app.post('/api/admin/review-cancel-request', requireAdmin, async (req, res) => {
 app.get('/api/admin/users', requireAdmin, async (req, res) => {
   try {
     const users = await User.find({}, 'username phone walletBalance createdAt isBlocked isAdmin isPrimaryAdmin').sort({ createdAt: -1 }).lean();
-    res.json({ users });
+    const userIds = users.map(user => user._id);
+    const kycRecords = userIds.length
+      ? await Kyc.find({ userId: { $in: userIds } }).select('userId status verificationMethod createdAt').sort({ createdAt: -1 }).lean()
+      : [];
+    const latestKycByUserId = new Map();
+    for (const kyc of kycRecords) {
+      const key = String(kyc.userId);
+      if (!latestKycByUserId.has(key)) latestKycByUserId.set(key, kyc);
+    }
+    res.json({
+      users: users.map(user => {
+        const kyc = latestKycByUserId.get(String(user._id));
+        return {
+          ...user,
+          kycStatus: kyc?.status || 'NOT_SUBMITTED',
+          kycVerificationMethod: kyc?.verificationMethod || ''
+        };
+      })
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -2206,8 +2270,9 @@ app.get('/api/admin/users/:userId/history', requireAdmin, async (req, res) => {
   }
 
   try {
-    const [user, deposits, withdrawals, matches] = await Promise.all([
+    const [user, kyc, deposits, withdrawals, matches] = await Promise.all([
       User.findById(userId, 'username phone walletBalance createdAt isBlocked isAdmin isPrimaryAdmin').lean(),
+      Kyc.findOne({ userId }).select('aadhaarNumber aadhaarImage status submittedAt reviewedAt rejectionReason verificationMethod reviewReason reviewedBy').sort({ createdAt: -1 }).populate('reviewedBy', 'username').lean(),
       Deposit.find({ userId }).select('amount status createdAt updatedAt').sort({ createdAt: -1 }).lean(),
       Withdraw.find({ userId }).select('amount status payoutMethod accountHolderName accountNumber ifscCode upiId createdAt updatedAt').sort({ createdAt: -1 }).lean(),
       Match.find({ $or: [{ creator: userId }, { joiner: userId }] })
@@ -2219,7 +2284,7 @@ app.get('/api/admin/users/:userId/history', requireAdmin, async (req, res) => {
         .lean()
     ]);
     if (!user) return res.status(404).json({ error: 'Player nahi mila' });
-    res.json({ user, deposits, withdrawals, matches });
+    res.json({ user, kyc, deposits, withdrawals, matches });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
