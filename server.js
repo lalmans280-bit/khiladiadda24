@@ -756,6 +756,22 @@ async function creditMatchReferralCommissions(match, session) {
   return credits;
 }
 
+async function creditDepositReferralCommission(depositor, depositAmount, session) {
+  const referrerId = depositor.referredBy?._id || depositor.referredBy;
+  if (!referrerId || depositor.isAdmin || depositor.isPrimaryAdmin || String(referrerId) === String(depositor._id)) {
+    return null;
+  }
+
+  const amount = calculateReferralCommission(Number(depositAmount));
+  const referrer = await User.findOneAndUpdate(
+    { _id: referrerId },
+    { $inc: { walletBalance: amount } },
+    { new: true, session }
+  );
+  if (!referrer) throw new Error('Referral dene wala player nahi mila');
+  return { user: referrer, amount };
+}
+
 async function saveOtpRecord(phone, otp, signup = {}) {
   const cleanedPhone = normalizePhone(phone);
   if (mongoose.connection.readyState === 1) {
@@ -2003,28 +2019,59 @@ app.get('/api/admin/pending-all', requireAdmin, async (req, res) => {
 
 app.post('/api/admin/approve-deposit', requireAdmin, async (req, res) => {
   const { depositId } = req.body;
+  const session = await mongoose.startSession();
+  let creditedUser;
+  let referralCredit;
+  let depositAmount = 0;
   try {
-    const deposit = await Deposit.findById(depositId);
-    if (!deposit || deposit.status !== 'PENDING') {
-      return res.status(400).json({ error: 'Invalid request' });
-    }
+    await session.withTransaction(async () => {
+      creditedUser = null;
+      referralCredit = null;
+      depositAmount = 0;
+      const deposit = await Deposit.findOneAndUpdate(
+        { _id: depositId, status: 'PENDING' },
+        { $set: { status: 'APPROVED' } },
+        { new: true, session }
+      );
+      if (!deposit) {
+        const error = new Error('Deposit request not found or already reviewed');
+        error.statusCode = 400;
+        throw error;
+      }
+      depositAmount = deposit.amount;
 
-    const user = await User.findById(deposit.userId);
-    user.walletBalance += deposit.amount;
-    await user.save();
-
-    deposit.status = 'APPROVED';
-    await deposit.save();
-
-    io.emit('wallet_updated', {
-      userId: String(user._id),
-      walletBalance: user.walletBalance,
-      amountAdded: deposit.amount
+      creditedUser = await User.findOneAndUpdate(
+        { _id: deposit.userId },
+        { $inc: { walletBalance: deposit.amount } },
+        { new: true, session }
+      );
+      if (!creditedUser) throw new Error('Deposit player nahi mila');
+      referralCredit = await creditDepositReferralCommission(creditedUser, deposit.amount, session);
     });
 
-    res.json({ message: 'Deposit Approved! Balance Added.' });
+    io.emit('wallet_updated', {
+      userId: String(creditedUser._id),
+      walletBalance: creditedUser.walletBalance,
+      amountAdded: depositAmount
+    });
+    if (referralCredit) {
+      io.emit('wallet_updated', {
+        userId: String(referralCredit.user._id),
+        walletBalance: referralCredit.user.walletBalance,
+        amountAdded: referralCredit.amount,
+        reason: 'Referral deposit commission'
+      });
+    }
+
+    res.json({
+      message: referralCredit
+        ? `Deposit Approved! Balance Added. Referrer ko ₹${referralCredit.amount} commission credit hua.`
+        : 'Deposit Approved! Balance Added.'
+    });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(err.statusCode || 500).json({ error: err.message });
+  } finally {
+    await session.endSession();
   }
 });
 

@@ -9,7 +9,7 @@ const loginPage = fs.readFileSync(path.join(__dirname, '..', 'public', 'login.ht
 test('login page submits an optional referral ID and explains its commission', () => {
   assert.match(loginPage, /id="referralCode"/);
   assert.match(loginPage, /JSON\.stringify\(\{ phone, referralCode, loginMode \}\)/);
-  assert.match(loginPage, /completed game ke entry amount ka 3% commission milega/);
+  assert.match(loginPage, /approved deposit amount aur completed game ki entry amount ka 3% commission milega/);
 });
 
 test('OTP login saves the referral ID and links it to an existing player', () => {
