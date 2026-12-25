@@ -417,38 +417,6 @@ app.post('/api/admin/deposit-upi', requireAdmin, async (req, res) => {
   }
 });
 
-app.get('/api/admin/sms-api-key', requireAdmin, async (req, res) => {
-  if (mongoose.connection.readyState !== 1) {
-    return res.status(503).json({ error: mongoUnavailableMessage() });
-  }
-  try {
-    const settings = await SiteSettings.findById('support-contact').select('smsApiKey').lean();
-    res.json({ configured: Boolean(settings?.smsApiKey || process.env.API_KING_API_KEY) });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-app.post('/api/admin/sms-api-key', requireAdmin, async (req, res) => {
-  if (mongoose.connection.readyState !== 1) {
-    return res.status(503).json({ error: mongoUnavailableMessage() });
-  }
-  const smsApiKey = String(req.body?.smsApiKey || '').trim();
-  if (smsApiKey.length < 8 || smsApiKey.length > 512 || /\s/.test(smsApiKey)) {
-    return res.status(400).json({ error: 'Valid API King SMS API key enter karein.' });
-  }
-  try {
-    await SiteSettings.findByIdAndUpdate(
-      'support-contact',
-      { $set: { smsApiKey } },
-      { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
-    );
-    res.json({ message: 'SMS API key save ho gayi.' });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
 app.get('/api/player-copy', async (req, res) => {
   try {
     const settings = mongoose.connection.readyState === 1
@@ -731,49 +699,12 @@ async function getOtpRecord(phone, otp) {
   return { phone: cleanedPhone, otp, username: cached.username || '', referralCode: cached.referralCode || '' };
 }
 
-// Helper: API King OTP SMS Gateway
+// Helper: 2Factor OTP SMS Gateway
 async function sendSMS(phone, otp) {
-  let apiKey = String(process.env.API_KING_API_KEY || '').trim();
-  if (mongoose.connection.readyState === 1) {
-    try {
-      const settings = await SiteSettings.findById('support-contact').select('smsApiKey').lean();
-      apiKey = String(apiKey || settings?.smsApiKey || '').trim();
-    } catch (err) {
-      console.error('SMS settings lookup failed:', err.code || err.name || 'UNKNOWN');
-    }
-  }
-  if (!apiKey) return { sent: false, reason: 'MISSING_OR_PLACEHOLDER_KEY' };
-
-  try {
-    const response = await axios.post('https://api.api-king.com/api/v1/otp/send', {
-      number: phone,
-      otp,
-      route: 'sms'
-    }, {
-      headers: {
-        'x-api-key': apiKey,
-        'Content-Type': 'application/json',
-        Accept: 'application/json'
-      },
-      timeout: 30000
-    });
-    return { sent: response.status >= 200 && response.status < 300 };
-  } catch (err) {
-    const status = Number(err.response?.status);
-    console.error('API King SMS Gateway Error:', status || err.code || err.message);
-    const detail = String(err.response?.data?.message || err.response?.data?.error || '')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .split(apiKey).join('[redacted]')
-      .split(String(otp)).join('[redacted]')
-      .slice(0, 180);
-    if ([401, 403].includes(status) || /invalid api key|unauthorized|invalid token/i.test(detail)) {
-      return { sent: false, reason: 'INVALID_KEY' };
-    }
-    if (status === 404) return { sent: false, reason: 'ENDPOINT_NOT_FOUND' };
-    if (['ETIMEDOUT', 'ECONNABORTED'].includes(err.code)) return { sent: false, reason: 'TIMEOUT' };
-    return { sent: false, reason: 'SEND_FAILED', detail, status };
-  }
+  return {
+    ...await sendTwoFactorOtp(process.env.TWO_FACTOR_API_KEY, phone, otp),
+    provider: 'twofactor'
+  };
 }
 
 // ================= AUTH ROUTES ================= //
@@ -824,16 +755,12 @@ app.post('/api/auth/send-otp', async (req, res) => {
         console.error('OTP record cleanup failed:', cleanupError.code || cleanupError.name || 'UNKNOWN');
       }
       const error = smsResult.reason === 'INVALID_KEY'
-        ? 'API King ne configured API key reject ki. Deployment environment me API_KING_API_KEY check karke server restart/redeploy karein.'
-        : smsResult.reason === 'MISSING_OR_PLACEHOLDER_KEY'
-          ? 'SMS API key configured nahi hai. Deployment environment me API_KING_API_KEY set karke server restart/redeploy karein.'
-          : smsResult.reason === 'ENDPOINT_NOT_FOUND'
-            ? 'API King OTP endpoint nahi mila. Provider se sahi endpoint confirm karein.'
-            : smsResult.reason === 'TIMEOUT'
-              ? 'API King response nahi de raha. Kuch der baad dobara OTP try karein.'
-              : smsResult.detail
-                ? `API King: ${smsResult.detail}`
-                : `API King request fail hui (HTTP ${smsResult.status || 'unknown'}). Account balance, API access, aur mobile number check karein.`;
+        ? '2Factor ne configured API key reject ki. Render Environment me TWO_FACTOR_API_KEY verify karein.'
+        : smsResult.reason === 'MISSING_API_KEY'
+          ? '2Factor API key configured nahi hai. Render Environment me TWO_FACTOR_API_KEY set karein.'
+          : smsResult.reason === 'TIMEOUT'
+            ? '2Factor response nahi de raha. Kuch der baad dobara OTP try karein.'
+            : `2Factor OTP request fail hui (HTTP ${smsResult.status || 'unknown'}). API access aur mobile number check karein.`;
       return res.status(503).json({ error });
     }
 
