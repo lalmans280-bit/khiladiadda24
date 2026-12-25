@@ -12,5 +12,6 @@ const supportMessageSchema = new mongoose.Schema({
 
 supportMessageSchema.index({ userId: 1, createdAt: -1 });
 supportMessageSchema.index({ senderRole: 1, readAt: 1, createdAt: -1 });
+supportMessageSchema.index({ attachment: 1 });
 
 module.exports = mongoose.model('SupportMessage', supportMessageSchema);

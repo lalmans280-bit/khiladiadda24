@@ -7,7 +7,7 @@ const playerCopyEntrySchema = new mongoose.Schema({
 
 const siteSettingsSchema = new mongoose.Schema({
   _id: { type: String, default: 'support-contact' },
-  supportNumber: { type: String, default: '0000000000' },
+  supportNumber: { type: String, default: '79557295' },
   whatsappNumber: { type: String, default: '79557295' },
   depositUpiId: { type: String, default: '' },
   brandLogoPath: { type: String, default: '' },
@@ -19,9 +19,9 @@ const siteSettingsSchema = new mongoose.Schema({
   supportBannerPath: { type: String, default: '' },
   withdrawalTickerEnabled: { type: Boolean, default: true },
   withdrawalTickerDays: { type: Number, enum: [7, 14, 30], default: 30 },
+  withdrawalTickerRefreshSeconds: { type: Number, enum: [7, 14, 30], default: 30 },
   withdrawalTickerMinimumAmount: { type: Number, min: 0, max: 10000000, default: 0 },
   withdrawalTickerMaxItems: { type: Number, enum: [5, 10, 20, 30], default: 30 },
-  smsApiKey: { type: String, default: '' },
   playerCopy: { type: [playerCopyEntrySchema], default: [] }
 }, { timestamps: true, versionKey: false });
 
