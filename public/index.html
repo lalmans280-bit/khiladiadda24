@@ -1205,7 +1205,7 @@
         const entryAmount=Number(entryAmountInput.value);
         window.pendingEntryAmount=entryAmount;
         const gameType=el('gameType').value;
-        const data=await api('/api/matches/create',{method:'POST',body:JSON.stringify({gameType,entryAmount})});
+        const data=await api('/api/matches/create',{method:'POST',body:JSON.stringify({gameType,amount:entryAmount})});
         notify(data.message||'Battle create ho gaya.');
         setView('home');
         await loadOpen();
