@@ -24,6 +24,7 @@ const SiteSettings = require('./models/site-settings');
 const SupportMessage = require('./models/support-message');
 const { registerSupportChatRoutes } = require('./lib/support-chat-routes');
 const { registerAdminPlayerSessionRoute } = require('./lib/admin-player-session');
+const { registerWithdrawalTickerRoutes } = require('./lib/withdrawal-ticker-routes');
 
 const app = express();
 const server = http.createServer(app);
@@ -355,6 +356,13 @@ registerAdminPlayerSessionRoute(app, {
   jwt,
   jwtSecret: JWT_SECRET,
   primaryAdminPhone: PRIMARY_ADMIN_PHONE
+});
+
+registerWithdrawalTickerRoutes(app, {
+  SiteSettings,
+  mongoose,
+  requireAdmin,
+  mongoUnavailableMessage
 });
 
 app.get('/api/site-announcement', (req, res) => {

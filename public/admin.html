@@ -336,28 +336,28 @@
 
     <div class="card" id="pendingWithdrawalRequests" data-admin-tool data-admin-extra>
       <h3>Pending Withdrawals</h3>
-      <p class="muted">The homepage LIVE ticker shows only successful withdrawals from the last 30 days. Mark an actual payout as Paid below to add it; rejected or pending requests are not shown.</p>
+      <p class="muted">The homepage ticker is a clearly labeled demo and does not show real player withdrawals. Mark actual payouts as Paid below to update the withdrawal record.</p>
       <table id="withdrawTable">
         <tr><th>Player</th><th>Amount</th><th>Method</th><th>Payout details</th><th>QR</th><th>Action</th></tr>
       </table>
     </div>
 
     <div class="card" id="homepageWithdrawalLine" data-admin-tool data-admin-extra>
-      <h3>Homepage LIVE Withdrawal Line</h3>
-      <p class="muted">Controls which actual admin-paid withdrawals appear in the homepage ticker. Amounts cannot be manually invented or edited.</p>
-      <label><input id="withdrawTickerEnabled" type="checkbox"> Show the live withdrawal line</label>
+      <h3>Homepage Demo Withdrawal Line</h3>
+      <p class="muted">Shows rotating sample amounts from the configured minimum up to ₹49,000. These are demo figures only; no payout or player withdrawal is being reported.</p>
+      <label><input id="withdrawTickerEnabled" type="checkbox"> Show the demo withdrawal line</label>
       <div class="two">
-        <label for="withdrawTickerDays">Recent period
-          <select id="withdrawTickerDays"><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option></select>
+        <label for="withdrawTickerRefreshSeconds">Refresh amounts every
+          <select id="withdrawTickerRefreshSeconds"><option value="7">7 seconds</option><option value="14">14 seconds</option><option value="30">30 seconds</option></select>
         </label>
-        <label for="withdrawTickerMinimumAmount">Minimum daily total (₹)
-          <input id="withdrawTickerMinimumAmount" type="number" min="0" max="10000000" step="1">
+        <label for="withdrawTickerMinimumAmount">Minimum sample amount (₹)
+          <input id="withdrawTickerMinimumAmount" type="number" min="1000" max="48971" step="1" value="1000">
         </label>
-        <label for="withdrawTickerMaxItems">Maximum daily totals
+        <label for="withdrawTickerMaxItems">Sample amounts shown
           <select id="withdrawTickerMaxItems"><option value="5">5</option><option value="10">10</option><option value="20">20</option><option value="30">30</option></select>
         </label>
       </div>
-      <button id="saveWithdrawTickerSettings" type="button">Save LIVE line settings</button>
+      <button id="saveWithdrawTickerSettings" type="button">Save demo line settings</button>
       <p id="withdrawTickerSettingsStatus" class="muted" role="status"></p>
     </div>
 
@@ -733,10 +733,10 @@
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Ticker settings load nahi hue.');
         document.getElementById('withdrawTickerEnabled').checked = data.enabled !== false;
-        document.getElementById('withdrawTickerDays').value = String(data.days);
+        document.getElementById('withdrawTickerRefreshSeconds').value = String(data.refreshSeconds);
         document.getElementById('withdrawTickerMinimumAmount').value = String(data.minimumAmount);
         document.getElementById('withdrawTickerMaxItems').value = String(data.maxItems);
-        status.textContent = 'Current line uses verified paid withdrawals only.';
+        status.textContent = 'Demo line settings loaded; figures are sample amounts only.';
       } catch (error) {
         status.textContent = error.message || 'Ticker settings load nahi hue.';
       }
@@ -746,7 +746,7 @@
       const status = document.getElementById('withdrawTickerSettingsStatus');
       const payload = {
         enabled: document.getElementById('withdrawTickerEnabled').checked,
-        days: Number(document.getElementById('withdrawTickerDays').value),
+        refreshSeconds: Number(document.getElementById('withdrawTickerRefreshSeconds').value),
         minimumAmount: Number(document.getElementById('withdrawTickerMinimumAmount').value),
         maxItems: Number(document.getElementById('withdrawTickerMaxItems').value)
       };
@@ -758,7 +758,7 @@
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Ticker settings save nahi hue.');
-        status.textContent = data.message || 'Homepage live withdrawal line update ho gayi.';
+        status.textContent = data.message || 'Homepage demo withdrawal line update ho gayi.';
       } catch (error) {
         status.textContent = error.message || 'Ticker settings save nahi hue.';
       }
