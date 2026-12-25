@@ -47,7 +47,7 @@ curl_setopt_array($ch, [
     CURLOPT_POST => true,
     CURLOPT_POSTFIELDS => json_encode($payload),
     CURLOPT_HTTPHEADER => [
-        "Authorization: Bearer " . $apiKey,
+        "x-api-key: " . $apiKey,
         "Content-Type: application/json",
         "Accept: application/json"
     ],
