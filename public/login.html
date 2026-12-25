@@ -271,11 +271,7 @@
         otpInput.focus();
         setMessage(testLogin ? 'Test OTP upar diya gaya hai.' : 'SMS mein aaye OTP ko yahan dalein.');
       } catch (error) {
-        if (error && error.status === 503) {
-          setMessage('OTP abhi bheja nahi ja saka. Kripya thodi der baad dobara koshish karein.', true);
-        } else {
-          showRequestError(error);
-        }
+        showRequestError(error);
         updateOtpButtons();
       }
     }
