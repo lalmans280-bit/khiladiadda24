@@ -23,6 +23,7 @@ const Kyc = require('./models/kyc');
 const SiteSettings = require('./models/site-settings');
 const SupportMessage = require('./models/support-message');
 const { registerSupportChatRoutes } = require('./lib/support-chat-routes');
+const { registerAdminPlayerSessionRoute } = require('./lib/admin-player-session');
 
 const app = express();
 const server = http.createServer(app);
@@ -345,6 +346,15 @@ registerSupportChatRoutes({
   uploadDirectory,
   io,
   mongoUnavailableMessage
+});
+
+registerAdminPlayerSessionRoute(app, {
+  User,
+  mongoose,
+  requireAdmin,
+  jwt,
+  jwtSecret: JWT_SECRET,
+  primaryAdminPhone: PRIMARY_ADMIN_PHONE
 });
 
 app.get('/api/site-announcement', (req, res) => {
