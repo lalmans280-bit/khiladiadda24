@@ -751,7 +751,7 @@ async function sendSMS(phone, otp) {
       route: 'sms'
     }, {
       headers: {
-        Authorization: apiKey,
+        'x-api-key': apiKey,
         'Content-Type': 'application/json',
         Accept: 'application/json'
       },
