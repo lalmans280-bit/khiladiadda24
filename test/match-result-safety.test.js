@@ -9,7 +9,8 @@ test('a single player report never credits an automatic winner payout', () => {
   const submitEnd = server.indexOf("res.json({", submitStart);
   const submitHandler = server.slice(submitStart, submitEnd);
 
-  assert.doesNotMatch(submitHandler, /creatorReportedLoss\s*!==\s*joinerReportedLoss/);
-  assert.doesNotMatch(submitHandler, /\$inc:\s*\{\s*walletBalance:\s*winAmount/);
-  assert.match(submitHandler, /\{\s*\$set:\s*\{\s*status:\s*'PENDING_RESULT',\s*winner:\s*null\s*\}\s*\}/);
+  const bothReportsGuard = submitHandler.indexOf('if (!updated.creatorResult || !updated.joinerResult) return;');
+  const payoutIndex = submitHandler.indexOf('calculateMatchPayout(totalPool)');
+  assert.notEqual(bothReportsGuard, -1);
+  assert.ok(payoutIndex > bothReportsGuard);
 });

@@ -25,6 +25,8 @@ const SupportMessage = require('./models/support-message');
 const { registerSupportChatRoutes } = require('./lib/support-chat-routes');
 const { registerAdminPlayerSessionRoute } = require('./lib/admin-player-session');
 const { registerWithdrawalTickerRoutes } = require('./lib/withdrawal-ticker-routes');
+const { calculateMatchPayout, WINNER_PAYOUT_PERCENT } = require('./lib/match-payout');
+const { calculateReferralCommission } = require('./lib/referral-commission');
 
 const app = express();
 const server = http.createServer(app);
@@ -225,7 +227,7 @@ async function ensureWinningsBalance(userId) {
     const entryAt = isCreator ? match.createdAt : match.joinedAt || match.createdAt;
     addEvent(entryAt, 'spend', match.amount, entryKey);
     if (match.status === 'COMPLETED' && String(match.winner) === String(userId)) {
-      addEvent(match.updatedAt, 'credit', Number(match.amount) * 1.9);
+      addEvent(match.updatedAt, 'credit', calculateMatchPayout(Number(match.amount) * 2).winAmount);
     }
     if (match.status === 'CANCELLED') addEvent(match.cancelledAt || match.updatedAt, 'refund', 0, entryKey);
   }
@@ -601,7 +603,6 @@ async function ensurePrimaryAdminUser() {
       isAdmin: true,
       isPrimaryAdmin: true,
       referralCode: await generateReferralCode(),
-      referralBonusCredited: true
     });
     return adminUser;
   }
@@ -660,8 +661,7 @@ async function createUserRecord(phone, username, referralCode = '') {
       walletBalance: welcomeBonus,
       winningsBalance: 0,
       referralCode: newReferralCode,
-      referredBy: referredBy?._id || null,
-      referralBonusCredited: !referredBy
+      referredBy: referredBy?._id || null
     });
   }
 
@@ -674,7 +674,6 @@ async function createUserRecord(phone, username, referralCode = '') {
     winningsBalance: 0,
     referralCode: newReferralCode,
     referredBy: referredBy?._id || null,
-    referralBonusCredited: !referredBy,
     role: 'user',
     isBlocked: false,
     isAdmin: false,
@@ -686,32 +685,27 @@ async function createUserRecord(phone, username, referralCode = '') {
   return localUser;
 }
 
-async function creditReferralBonus(referredUser) {
-  if (!referredUser?.referredBy || referredUser.referralBonusCredited) return null;
-  const session = await mongoose.startSession();
-  let referrer = null;
-  try {
-    await session.withTransaction(async () => {
-      const pendingReferral = await User.findOne({
-        _id: referredUser._id,
-        referredBy: { $ne: null },
-        referralBonusCredited: { $ne: true }
-      }).session(session);
-      if (!pendingReferral) return;
+async function creditMatchReferralCommissions(match, session) {
+  const referredPlayers = await User.find({
+    _id: { $in: [match.creator, match.joiner].filter(Boolean) },
+    referredBy: { $ne: null },
+    isAdmin: { $ne: true },
+    isPrimaryAdmin: { $ne: true }
+  }).select('_id referredBy').session(session);
+  const commission = calculateReferralCommission(Number(match.amount));
+  const credits = [];
 
-      referrer = await User.findByIdAndUpdate(
-        pendingReferral.referredBy,
-        { $inc: { walletBalance: 10 } },
-        { new: true, session }
-      );
-      if (!referrer) throw new Error('Referral dene wala player nahi mila');
-      pendingReferral.referralBonusCredited = true;
-      await pendingReferral.save({ session });
-    });
-  } finally {
-    await session.endSession();
+  for (const referredPlayer of referredPlayers) {
+    const referrer = await User.findOneAndUpdate(
+      { _id: referredPlayer.referredBy },
+      { $inc: { walletBalance: commission } },
+      { new: true, session }
+    );
+    if (!referrer) throw new Error('Referral dene wala player nahi mila');
+    credits.push({ user: referrer, amount: commission });
   }
-  return referrer;
+
+  return credits;
 }
 
 async function saveOtpRecord(phone, otp, signup = {}) {
@@ -884,18 +878,6 @@ app.post('/api/auth/verify-otp', async (req, res) => {
     if (mongoose.connection.readyState !== 1 && !user.isAdmin && !user.isPrimaryAdmin && !user.profileImage) {
       user.profileImage = generateRandomProfileImage();
     }
-    let referralReferrer = null;
-    if (!isAdminPhone(cleanedPhone) && !user.isAdmin && !user.isPrimaryAdmin && user.referredBy && !user.referralBonusCredited) {
-      referralReferrer = await creditReferralBonus(user);
-      if (referralReferrer) {
-        io.emit('wallet_updated', {
-          userId: String(referralReferrer._id),
-          walletBalance: referralReferrer.walletBalance,
-          amountAdded: 10,
-          reason: 'Referral signup bonus'
-        });
-      }
-    }
     if (mongoose.connection.readyState === 1) {
       user = await ensureReferralCode(user);
     } else if (!user.referralCode) {
@@ -912,7 +894,7 @@ app.post('/api/auth/verify-otp', async (req, res) => {
     );
 
     res.json({
-      message: isAdmin ? 'Admin Login Successful' : isNewUser ? `Welcome! ₹20 bonus coins credited.${referralReferrer ? ' Referrer ko ₹10 bonus mila.' : ''}` : 'Login Successful',
+      message: isAdmin ? 'Admin Login Successful' : isNewUser ? 'Welcome! ₹20 bonus coins credited.' : 'Login Successful',
       token,
       user: {
         id: user._id,
@@ -1393,11 +1375,13 @@ app.post('/api/matches/submit-result', requireUser, upload.single('screenshot'),
   let finalMatch;
   let creditedWinner;
   let creditedAdmin;
+  let creditedReferrals = [];
   let winAmount = 0;
   let adminCommission = 0;
   try {
     await session.withTransaction(async () => {
       finalMatch = null;
+      creditedReferrals = [];
       const match = await Match.findOne({ _id: matchId, status: 'RUNNING' }).session(session);
       if (!match) {
         const error = new Error('Match running stage me nahi hai');
@@ -1459,13 +1443,14 @@ app.post('/api/matches/submit-result', requireUser, upload.single('screenshot'),
       }
 
       finalMatch = updated;
+      if (!updated.creatorResult || !updated.joinerResult) return;
+
       const creatorReportedLoss = updated.creatorResult === 'LOSS';
       const joinerReportedLoss = updated.joinerResult === 'LOSS';
       if (creatorReportedLoss !== joinerReportedLoss) {
         const winnerId = creatorReportedLoss ? updated.joiner : updated.creator;
         const totalPool = updated.amount * 2;
-        winAmount = totalPool * 0.95;
-        adminCommission = totalPool * 0.05;
+        ({ winAmount, adminCommission } = calculateMatchPayout(totalPool));
         creditedWinner = await User.findOneAndUpdate(
           { _id: winnerId },
           { $inc: { walletBalance: winAmount, winningsBalance: winAmount } },
@@ -1486,6 +1471,8 @@ app.post('/api/matches/submit-result', requireUser, upload.single('screenshot'),
           );
         }
 
+        creditedReferrals = await creditMatchReferralCommissions(updated, session);
+        updated.referralCommissionCredited = true;
         updated.winner = winnerId;
         updated.status = 'COMPLETED';
         await updated.save({ session });
@@ -1493,8 +1480,6 @@ app.post('/api/matches/submit-result', requireUser, upload.single('screenshot'),
         finalMatch = updated;
         return;
       }
-
-      if (!updated.creatorResult || !updated.joinerResult) return;
 
       const creatorWinner = updated.creatorResult === 'WIN' ? updated.creator : updated.joiner;
       const joinerWinner = updated.joinerResult === 'WIN' ? updated.joiner : updated.creator;
@@ -1524,6 +1509,14 @@ app.post('/api/matches/submit-result', requireUser, upload.single('screenshot'),
         userId: String(creditedAdmin._id),
         walletBalance: creditedAdmin.walletBalance,
         amountAdded: adminCommission
+      });
+    }
+    for (const credit of creditedReferrals) {
+      io.emit('wallet_updated', {
+        userId: String(credit.user._id),
+        walletBalance: credit.user.walletBalance,
+        amountAdded: credit.amount,
+        reason: 'Referral game commission'
       });
     }
     if (finalMatch.status === 'COMPLETED') {
@@ -1881,7 +1874,7 @@ app.get('/api/wallet/summary', requireUser, async (req, res) => {
       ]),
       Match.aggregate([
         { $match: { winner: userId, status: 'COMPLETED' } },
-        { $group: { _id: null, totalWinnings: { $sum: { $multiply: ['$amount', 1.9] } } } }
+        { $group: { _id: null, totalWinnings: { $sum: { $multiply: ['$amount', (WINNER_PAYOUT_PERCENT * 2) / 100] } } } }
       ])
     ]);
     const withdrawalsByStatus = Object.fromEntries(withdrawalTotals.map(item => [item._id, item.totalAmount]));
@@ -2066,69 +2059,121 @@ app.post('/api/admin/kyc-manual-approve', requireAdmin, async (req, res) => {
 
 app.post('/api/admin/approve-match', requireAdmin, async (req, res) => {
   const { matchId, winnerId } = req.body;
+  const session = await mongoose.startSession();
+  let creditedWinner;
+  let creditedAdmin;
+  let creditedReferrals = [];
+  let completedMatch;
+  let winAmount = 0;
+  let adminCommission = 0;
   try {
-    const match = await Match.findById(matchId);
-    if (!match || !['RUNNING', 'PENDING_RESULT'].includes(match.status)) {
+    const currentMatch = await Match.findById(matchId);
+    if (!currentMatch || !['RUNNING', 'PENDING_RESULT'].includes(currentMatch.status)) {
       return res.status(400).json({ error: 'Match running ya pending result me nahi hai' });
     }
 
-    if (winnerId && ![match.creator, match.joiner].some(playerId => String(playerId) === String(winnerId))) {
+    if (winnerId && ![currentMatch.creator, currentMatch.joiner].some(playerId => String(playerId) === String(winnerId))) {
       return res.status(400).json({ error: 'Selected winner is not a player in this match' });
     }
-    if (winnerId) {
-      match.winner = winnerId;
-    }
-    if (!match.winner) {
+    const selectedWinnerId = winnerId || currentMatch.winner;
+    if (!selectedWinnerId) {
       return res.status(400).json({ error: 'Reports match nahi karte. Payout se pehle winner select karein.' });
     }
 
-    await ensureWinningsBalance(match.winner);
+    await ensureWinningsBalance(selectedWinnerId);
+    const adminUser = await ensurePrimaryAdminUser();
+    await session.withTransaction(async () => {
+      const match = await Match.findOne({
+        _id: matchId,
+        status: { $in: ['RUNNING', 'PENDING_RESULT'] }
+      }).session(session);
+      if (!match) {
+        const error = new Error('Match already completed or is no longer awaiting approval');
+        error.statusCode = 409;
+        throw error;
+      }
 
-    const totalPool = match.amount * 2;
-    const adminCommission = totalPool * 0.05;
-    const winAmount = totalPool * 0.95;
+      const finalWinnerId = winnerId || match.winner;
+      if (!finalWinnerId) {
+        const error = new Error('Reports match nahi karte. Payout se pehle winner select karein.');
+        error.statusCode = 400;
+        throw error;
+      }
+      if (![match.creator, match.joiner].some(playerId => String(playerId) === String(finalWinnerId))) {
+        const error = new Error('Selected winner is not a player in this match');
+        error.statusCode = 400;
+        throw error;
+      }
 
-    const [winner, adminUser] = await Promise.all([
-      User.findById(match.winner),
-      ensurePrimaryAdminUser()
-    ]);
+      const { adminCommission: currentAdminCommission, winAmount: currentWinAmount } =
+        calculateMatchPayout(match.amount * 2);
+      winAmount = currentWinAmount;
+      adminCommission = currentAdminCommission;
 
-    if (!winner) {
-      return res.status(400).json({ error: 'Winner user nahi mila' });
-    }
+      creditedWinner = await User.findOneAndUpdate(
+        { _id: finalWinnerId },
+        { $inc: { walletBalance: winAmount, winningsBalance: winAmount } },
+        { new: true, session }
+      );
+      if (!creditedWinner) {
+        const error = new Error('Winner user nahi mila');
+        error.statusCode = 400;
+        throw error;
+      }
 
-    winner.walletBalance += winAmount;
-    winner.winningsBalance = (Number(winner.winningsBalance) || 0) + winAmount;
-    await winner.save();
-    io.emit('wallet_updated', {
-      userId: String(winner._id),
-      walletBalance: winner.walletBalance,
-      amountAdded: winAmount
+      if (adminUser) {
+        creditedAdmin = await User.findOneAndUpdate(
+          { _id: adminUser._id },
+          { $inc: { walletBalance: adminCommission } },
+          { new: true, session }
+        );
+      }
+
+      if (!match.referralCommissionCredited) {
+        creditedReferrals = await creditMatchReferralCommissions(match, session);
+        match.referralCommissionCredited = true;
+      }
+      match.winner = finalWinnerId;
+      match.status = 'COMPLETED';
+      await match.save({ session });
+      await releaseMatchBetSlots(match, session);
+      completedMatch = match;
     });
 
-    if (adminUser) {
-      const adminDoc = await User.findById(adminUser._id);
-      adminDoc.walletBalance = (Number(adminDoc.walletBalance) || 0) + adminCommission;
-      await adminDoc.save();
+    if (creditedWinner) {
       io.emit('wallet_updated', {
-        userId: String(adminDoc._id),
-        walletBalance: adminDoc.walletBalance,
+        userId: String(creditedWinner._id),
+        walletBalance: creditedWinner.walletBalance,
+        amountAdded: winAmount
+      });
+    }
+    if (creditedAdmin) {
+      io.emit('wallet_updated', {
+        userId: String(creditedAdmin._id),
+        walletBalance: creditedAdmin.walletBalance,
         amountAdded: adminCommission
       });
     }
+    for (const credit of creditedReferrals) {
+      io.emit('wallet_updated', {
+        userId: String(credit.user._id),
+        walletBalance: credit.user.walletBalance,
+        amountAdded: credit.amount,
+        reason: 'Referral game commission'
+      });
+    }
 
-    match.status = 'COMPLETED';
-    await match.save();
-    await releaseMatchBetSlots(match);
-    const completedMatch = await Match.findById(match._id)
+    completedMatch = await Match.findById(completedMatch._id)
       .populate('creator', 'username phone')
       .populate('joiner', 'username phone')
       .populate('winner', 'username phone');
-    io.to(String(match._id)).emit('match_updated', completedMatch);
+    io.to(String(completedMatch._id)).emit('match_updated', completedMatch);
 
-    res.json({ message: 'Winner ko 95% payout aur admin ko 5% commission credit ho chuka hai!', winAmount, commission: adminCommission, match: completedMatch });
+    res.json({ message: 'Winner ko 97% payout aur admin ko 3% commission credit ho chuka hai!', winAmount, commission: adminCommission, match: completedMatch });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(err.statusCode || 500).json({ error: err.message });
+  } finally {
+    await session.endSession();
   }
 });
 

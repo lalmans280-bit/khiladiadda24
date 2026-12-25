@@ -25,6 +25,7 @@ const matchSchema = new mongoose.Schema({
   joinerConfirmedAt: { type: Date },
   gameStartedAt: { type: Date },
   winner: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  referralCommissionCredited: { type: Boolean, default: false },
   completedAt: { type: Date },
   resultSubmittedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   resultSubmittedAt: { type: Date },

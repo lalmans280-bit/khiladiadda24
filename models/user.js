@@ -11,8 +11,7 @@ const userSchema = new mongoose.Schema({
   isPrimaryAdmin: { type: Boolean, default: false },
   activeBetCount: { type: Number, default: 0 },
   referralCode: { type: String, unique: true, sparse: true, uppercase: true },
-  referredBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
-  referralBonusCredited: { type: Boolean, default: true }
+  referredBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null }
 }, { timestamps: true });
 
 module.exports = mongoose.model('User', userSchema);
