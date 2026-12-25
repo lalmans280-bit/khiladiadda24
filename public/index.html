@@ -877,7 +877,7 @@
         while(sampleAmounts.size<maxItems)sampleAmounts.add(minimumAmount+Math.floor(Math.random()*(maximumAmount-minimumAmount+1)));
         const samplePayouts=Array.from(sampleAmounts);
         for(let index=samplePayouts.length-1;index>0;index--){const swap=Math.floor(Math.random()*(index+1));[samplePayouts[index],samplePayouts[swap]]=[samplePayouts[swap],samplePayouts[index]]}
-        for(let copy=0;copy<2;copy++)samplePayouts.forEach(amount=>{const item=document.createElement('span'),withdrawal=document.createElement('strong');item.className='withdraw-live-item';item.setAttribute('aria-hidden','true');item.append(document.createTextNode('₹'+amount.toLocaleString('en-IN')+' '));withdrawal.textContent='SAMPLE';item.append(withdrawal);tickerTrack.append(item)});
+        for(let copy=0;copy<2;copy++)samplePayouts.forEach(amount=>{const item=document.createElement('span'),withdrawal=document.createElement('strong');item.className='withdraw-live-item';item.setAttribute('aria-hidden','true');item.append(document.createTextNode('₹'+amount.toLocaleString('en-IN')+' '));withdrawal.textContent='WITHDRAWAL';item.append(withdrawal);tickerTrack.append(item)});
         tickerLabel.textContent='DEMO ONLY';tickerTrack.style.animation='';tickerTrack.style.animationDuration=refreshSeconds+'s';
         scheduleTickerRefresh(refreshSeconds);
       }catch(error){console.error('Demo withdrawal ticker could not be updated',error);tickerLabel.textContent='DEMO LINE UNAVAILABLE';tickerTrack.replaceChildren();tickerTrack.style.animation='none';scheduleTickerRefresh(30)}
