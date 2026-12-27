@@ -478,27 +478,44 @@
     runningBattlesHeading.textContent='Running Battles';
     runningBattlesHeading.style.fontWeight='900';
     el('runningMatches').before(runningBattlesHeading);
-    const openDemoPlayerNames=['Aarav Singh','Vivaan Patel','Arjun Sharma','Reyansh Gupta','Aditya Yadav','Kabir Khan','Ishaan Mehta','Kunal Verma','Dev Joshi','Yash Malhotra','Arnav Singh','Dhruv Patel','Laksh Sharma','Vihaan Gupta','Samar Yadav','Krish Khan','Atharv Mehta','Vedant Verma','Ayush Joshi','Shiv Malhotra','Parth Chauhan','Abhay Mishra','Jatin Rao','Tushar Thakur','Naman Kapoor','Rishabh Jain','Akshay Pillai','Gaurav Roy','Anuj Bansal','Mohit Reddy','Siddharth Kumar','Rahul Sinha','Varun Kapoor','Manav Jain','Harsh Agarwal','Nikhil Rao','Omkar Pawar','Sahil Mehra','Pranav Nair','Deepak Reddy','Ankit Choudhary','Rohit Bisht','Abhishek Das','Vikas Yadav','Neeraj Mishra','Suresh Patel','Rajesh Sharma','Ashok Gupta','Rakesh Singh','Mukesh Verma','Priya Menon','Ananya Sharma','Diya Patel','Aadhya Verma','Saanvi Gupta','Myra Singh','Kiara Nair','Isha Reddy','Pari Shah','Meera Iyer','Avni Das','Advika Joshi','Sai Prasad','Kavya Kulkarni','Neha Choudhary','Riya Banerjee','Tara Bhat','Sneha Desai','Pooja Bansal','Nandini Pillai','Anika Roy','Sanjana Kulkarni','Tanvi Desai','Shruti Iyer','Mitali Shah','Kritika Jain','Palak Agarwal','Ritika Sinha','Khushi Kapoor','Muskan Yadav','Simran Kaur','Neha Malhotra','Pallavi Rao','Ishita Bose','Aditi Thakur','Shreya Nair','Nisha Mishra','Rachna Patel','Komal Sharma','Priyanka Singh','Rupali Verma','Monika Gupta','Swati Joshi','Nikita Reddy','Shivani Pillai','Megha Roy','Kajol Bansal','Payal Mehta','Bhavna Chauhan','Chandni Das','Divyansh Bhat','Daksh Chaturvedi','Shaurya Pandey','Yug Sehgal','Madhav Tripathi','Abir Saxena','Pranay Rastogi','Darshan Solanki','Harshil Modi','Kartikeya Dubey','Anshuman Gill','Armaan Sethi','Raghav Oberoi','Neil Arora','Kairav Chopra','Tejas Naidu','Rudra Shetty','Hriday Kulkarni','Advik Joshi','Samarth Rao','Ira Kulkarni','Kashvi Arora','Avika Kapoor','Anvi Sehgal','Lavanya Iyer','Tara Menon','Drishti Bhatia','Aarohi Sethi','Anushka Gill','Mehak Chopra','Prisha Malhotra','Samaira Khan','Aahana Reddy','Kiyara Nair','Zoya Sheikh','Alisha Ansari','Inaya Khan','Hina Mirza','Farah Sheikh','Sana Hussain','Sakshi Pandey','Aarti Tripathi','Geeta Sharma','Bharti Singh','Mamta Yadav','Deepika Verma','Jyoti Gupta','Renuka Patel','Puja Mishra','Shilpa Rao','Kavita Nair','Urvashi Joshi','Shweta Kulkarni','Anjali Dubey','Rashmi Sethi','Sneha Kapoor','Sonali Bhat','Pallavi Shetty','Archana Iyer','Lalita Menon','Sunita Rao','Meena Choudhary','Radha Reddy','Durga Pillai','Savita Joshi','Asha Sharma','Indu Singh','Kiran Yadav','Suman Verma','Ramesh Gupta','Mahendra Patel','Surendra Mishra','Birendra Rao','Jitendra Yadav','Rajendra Singh','Narayan Sharma','Ganesh Iyer','Mahesh Nair','Prakash Dubey','Ravi Kapoor','Santosh Singh','Sanjay Verma','Dinesh Kumar','Vivek Mehta','Sunil Yadav','Anil Gupta','Ajit Patel','Kamal Rao','Naresh Mishra','Vishal Sharma','Hemant Singh','Girish Yadav','Madan Verma','Sachin Gupta','Abdul Rahman','Imran Khan','Wasim Sheikh','Faisal Ansari','Arif Khan','Noor Hussain'];
+    const openDemoFirstNames=['Aarav','Vivaan','Arjun','Reyansh','Aditya','Kabir','Ishaan','Kunal','Dev','Yash','Arnav','Dhruv','Laksh','Vihaan','Samar','Krish','Atharv','Vedant','Ayush','Shiv','Parth','Abhay','Jatin','Tushar','Naman','Rishabh','Akshay','Gaurav','Anuj','Mohit','Siddharth','Rahul','Varun','Manav','Harsh','Nikhil','Omkar','Sahil','Pranav','Deepak','Ankit','Rohit','Abhishek','Vikas','Neeraj','Suresh','Rajesh','Ashok','Rakesh','Mukesh'];
+    const openDemoSurnames=['Singh','Patel','Sharma','Gupta','Yadav','Khan','Mehta','Verma','Joshi','Malhotra','Chauhan','Mishra','Thakur','Kapoor','Jain','Rao','Nair','Reddy','Iyer','Das','Pillai','Roy','Bansal','Kulkarni','Choudhary','Banerjee','Bhat','Desai','Sinha','Bose','Kumar','Sheikh','Ansari','Hussain','Ali','Sethi','Gill','Chopra','Arora','Pandey','Tripathi','Saxena','Rastogi','Solanki','Modi','Dubey','Naidu','Shetty','Qureshi','Rahman'];
+    const openDemoPlayerNames=Array.from({length:2000},(_,index)=>`${openDemoFirstNames[index%openDemoFirstNames.length]} ${openDemoSurnames[Math.floor(index/openDemoFirstNames.length)%openDemoSurnames.length]}`);
+    let openDemoNameQueue=[];
+    function takeOpenDemoNames(count){
+      if(openDemoNameQueue.length===0){
+        openDemoNameQueue=[...openDemoPlayerNames];
+        for(let index=openDemoNameQueue.length-1;index>0;index-=1){
+          const swapIndex=Math.floor(Math.random()*(index+1));
+          [openDemoNameQueue[index],openDemoNameQueue[swapIndex]]=[openDemoNameQueue[swapIndex],openDemoNameQueue[index]];
+        }
+      }
+      return openDemoNameQueue.splice(0,count);
+    }
     const samplePlayerNames=['Rohan Yadav','Rohan Sharma','Aman Kapoor','Aman Verma','Karan Singh','Karan Patel','Suraj Mehta','Suraj Kumar','Vijay Yadav','Vijay Rao','Nitesh Gupta','Nitesh Mishra','Sandeep Sharma','Sandeep Singh','Vinod Patel','Vinod Kumar','Pankaj Mehta','Pankaj Verma','Ajay Yadav','Ajay Rao','Lokesh Gupta','Lokesh Sharma','Mahesh Singh','Mahesh Patel','Narendra Kumar','Narendra Mehta','Harinder Verma','Harinder Yadav','Kuldeep Singh','Kuldeep Patel','Poonam Sharma','Poonam Singh','Reena Verma','Reena Patel','Seema Yadav','Seema Gupta','Ritu Mehta','Ritu Kumar','Lata Rao','Lata Mishra'];
      const demoRotationMs=2*60*1000;
-    const openDemoEntryAmounts=[200,250,300,350,450,500,600,750,800,900,1000,1100,1500,1800,2200,3000,3500,4200,5000,5500,6800,7000,8500,10000,12000,15000,18000,22000,25000,30000];
+    const openDemoEntryAmounts=[200,1400,300,6000,1200,17000,900,6200,3000,10000,1300,700,400,800,8000,250,350,450,500,600,650,750,850,1000,1100,1500,1800,2200,2500,4200,5500,6800,7000,8500,12000,15000,18000,22000,25000,30000];
     const runningDemoEntryAmounts=[250,350,450,600,800,850,1100,1250,1400,1800,2200,2600,3500,4200,5500,7000,8500,10000,12000,15000];
     const sampleAvatarPaths=['/1.png','/2.png','/3.png','/4.png','/5.png'];
     let openDemoAmountQueue=[];
     let lastOpenDemoAmount=null;
     function takeOpenDemoAmounts(count){
-      if(openDemoAmountQueue.length===0){
-        const refill=[...openDemoEntryAmounts];
-        for(let index=refill.length-1;index>0;index-=1){
-          const swapIndex=Math.floor(Math.random()*(index+1));
-          [refill[index],refill[swapIndex]]=[refill[swapIndex],refill[index]];
+      const taken=[];
+      while(taken.length<count){
+        if(openDemoAmountQueue.length===0){
+          const refill=openDemoEntryAmounts.filter(amount=>!taken.includes(amount));
+          for(let index=refill.length-1;index>0;index-=1){
+            const swapIndex=Math.floor(Math.random()*(index+1));
+            [refill[index],refill[swapIndex]]=[refill[swapIndex],refill[index]];
+          }
+          if(lastOpenDemoAmount!==null&&refill.length&&refill[0]===lastOpenDemoAmount){
+            [refill[0],refill[1]]= [refill[1],refill[0]];
+          }
+          openDemoAmountQueue.push(...refill);
         }
-        if(lastOpenDemoAmount!==null&&refill.length&&refill[0]===lastOpenDemoAmount){
-          [refill[0],refill[1]]= [refill[1],refill[0]];
-        }
-        openDemoAmountQueue.push(...refill);
+        const next=openDemoAmountQueue.shift();
+        if(next!==undefined&&taken.indexOf(next)===-1)taken.push(next);
       }
-      const taken=openDemoAmountQueue.splice(0,count);
       lastOpenDemoAmount=taken[taken.length-1]||lastOpenDemoAmount;
       return taken;
     }
@@ -511,7 +528,7 @@
       });
       return Array.from({length:Math.floor(runningNames.length/2)},(_,matchIndex)=>{
         const [name,opponent]=runningNames.slice(matchIndex*2,matchIndex*2+2);
-        const amount=runningDemoEntryAmounts[(rotationCycle*2+matchIndex)%runningDemoEntryAmounts.length];
+        const amount=takeOpenDemoAmounts(1)[0];
         return {
           name,
           avatar:sampleAvatarPaths[matchIndex%sampleAvatarPaths.length],
@@ -523,14 +540,9 @@
     }
     function createDemoBattlePairs(){
       const rotationCycle=Math.floor(Date.now()/demoRotationMs);
-      let seed=(rotationCycle+1)*2654435761>>>0;
-      const random=()=>{
-        seed=(seed*1664525+1013904223)>>>0;
-        return seed/4294967296;
-      };
-      const batchSize=2+Math.floor(random()*9);
-      const rotationStart=Math.floor(random()*openDemoPlayerNames.length);
-      const demoNames=Array.from({length:batchSize},(_,index)=>openDemoPlayerNames[(rotationStart+index)%openDemoPlayerNames.length]);
+      const variableBatchSizes=[10,3,6,8,2,9,7,5,4];
+      const batchSize=variableBatchSizes[rotationCycle%variableBatchSizes.length];
+      const demoNames=takeOpenDemoNames(batchSize);
       const batchAmounts=takeOpenDemoAmounts(batchSize);
       return Array.from({length:batchSize},(_,index)=>({
         player:{name:demoNames[index],avatar:sampleAvatarPaths[index%sampleAvatarPaths.length]},
