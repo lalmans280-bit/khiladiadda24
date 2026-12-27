@@ -22,8 +22,6 @@
   </style>
   <style>
     .battle-card{margin:6px 0;padding:8px 10px;overflow:hidden}
-    .demo-battles-heading{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:14px 0 6px;padding-bottom:6px;border-bottom:1px solid var(--line);color:var(--gold)}
-    .demo-battles-heading small{color:var(--muted);font-size:11px}
     .battle-card-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
     .live-match-status{display:inline-flex;align-items:center;gap:6px;color:#ef6666!important}
     .live-match-status::before{content:"";width:7px;height:7px;flex:none;border-radius:50%;background:#ef4444;box-shadow:0 0 7px #ef444477;animation:live-dot-pulse 1.5s ease-in-out infinite}
@@ -430,55 +428,12 @@
     syncGameSelection(game);
     function battlePlayerMarkup(user,role,opponent=false,amount=''){const username=nameOf(user),profileImage=String(user?.profileImage||'').trim(),imageUrl=profileImage.startsWith('uploads/')?`/api/profile/image/${encodeURIComponent(profileImage.slice('uploads/'.length))}`:profileImage?`/${profileImage.split('/').map(encodeURIComponent).join('/')}`:'',initial=String(username).trim().charAt(0).toUpperCase()||'?';const avatar=imageUrl?`<img class="battle-avatar" src="${esc(imageUrl)}" alt="">`:`<span class="battle-avatar">${esc(initial)}</span>`;const amountMarkup=amount?`<span class="battle-player-amount">₹${Number(amount).toLocaleString('en-IN')}</span>`:'';return `<div class="battle-player${opponent?' battle-player-opponent':''}"><div class="battle-player-main">${avatar}<span class="battle-player-info"><strong class="battle-player-name">${esc(username)}</strong><small class="battle-player-role">${esc(role)}</small></span></div>${amountMarkup}</div>`}
     function matchCard(m,mine=false){const entry=Number(m.amount),prize=entry*2*0.95,playerId=String(player?._id||storedUser?.id||''),isOwnOpen=m.status==='OPEN'&&String(m.creator?._id||m.creator)===playerId;const action=isOwnOpen?`<button class="btn danger small" data-cancel-match="${esc(m._id)}">Cancel</button>`:`<button class="btn ${mine?'secondary':'green'} small" data-${mine?'match':'join'}="${esc(m._id)}">${mine?'Details':'PLAY'}</button>`;const status=m.status==='PENDING_RESULT'?'Result review':m.status==='PENDING_CANCELLATION'?'Cancel review':m.status;const playersMarkup=m.joiner?`<div class="battle-players">${battlePlayerMarkup(m.creator,mine?'Creator':'Challenger',false,entry)}<span class="battle-versus" aria-label="versus">VS</span>${battlePlayerMarkup(m.joiner,'Opponent',true,entry)}</div>`:`<div class="battle-players battle-players-waiting">${battlePlayerMarkup(m.creator,mine?'Creator':'Challenger',false,entry)}</div>`;const statusMarkup=m.status==='OPEN'?'':`<div class="battle-card-top"><span class="status ${['PENDING_RESULT','PENDING_CANCELLATION'].includes(m.status)?'pending':''}">${esc(status)}</span></div>`;return `<article class="match battle-card">${statusMarkup}<div class="battle-prizes"><div class="battle-prize"><small>Winner receives</small><strong>₹${prize.toLocaleString('en-IN')}</strong></div><div class="battle-prize-players">${playersMarkup}<div class="battle-card-actions">${action}</div></div></div></article>`}
-    const demoFirstNames=['Aarav','Vivaan','Arjun','Reyansh','Aditya','Kabir','Ishaan','Kunal','Dev','Yash','Arnav','Dhruv','Laksh','Vihaan','Samar','Krish','Atharv','Vedant','Ayush','Shiv','Parth','Abhay','Jatin','Tushar','Naman','Rishabh','Akshay','Gaurav','Anuj','Mohit','Siddharth','Rahul','Varun','Manav','Harsh','Nikhil','Omkar','Sahil','Pranav','Deepak','Ankit','Rohit','Abhishek','Vikas','Neeraj','Suresh','Rajesh','Ashok','Rakesh','Mukesh'];
-    const demoSurnames=['Singh','Patel','Sharma','Gupta','Yadav','Khan','Mehta','Verma','Joshi','Malhotra','Chauhan','Mishra','Thakur','Kapoor','Jain','Rao','Nair','Reddy','Iyer','Das','Pillai','Roy','Bansal','Kulkarni','Choudhary','Banerjee','Bhat','Desai','Sinha','Bose','Kumar','Sheikh','Ansari','Hussain','Ali','Sethi','Gill','Chopra','Arora','Pandey'];
-    const demoPlayerNames=Array.from({length:2000},(_,index)=>`${demoFirstNames[index%demoFirstNames.length]} ${demoSurnames[Math.floor(index/demoFirstNames.length)%demoSurnames.length]}`);
-    const demoEntryAmounts=Array.from({length:999},(_,index)=>100+((index*137)%999)*50);
-    const demoBatchSizes=Array.from({length:15},(_,index)=>index+2);
-    const demoRotationMs=2*60*1000;
-    let lastDemoBatchSize=null;
-    try{lastDemoBatchSize=Number(sessionStorage.getItem('lastDemoBatchSize'))||null}catch{}
-    let demoNameQueue=[],demoAmountQueue=[],lastDemoNames=[],lastDemoAmounts=[];
-    function shuffledDemoValues(values){
-      const shuffled=[...values];
-      for(let index=shuffled.length-1;index>0;index-=1){
-        const swapIndex=Math.floor(Math.random()*(index+1));
-        [shuffled[index],shuffled[swapIndex]]=[shuffled[swapIndex],shuffled[index]];
-      }
-      return shuffled;
-    }
-    function takeDemoValues(queue,source,count,previousBatch){
-      if(queue.length<count){
-        const queuedValues=new Set(queue);
-        const excludedValues=new Set([...queuedValues,...previousBatch]);
-        queue.push(...shuffledDemoValues(source.filter(value=>!excludedValues.has(value))));
-      }
-      return queue.splice(0,count);
-    }
-    function createDemoBattlePairs(){
-      const availableSizes=demoBatchSizes.filter(size=>size!==lastDemoBatchSize);
-      lastDemoBatchSize=availableSizes[Math.floor(Math.random()*availableSizes.length)];
-      try{sessionStorage.setItem('lastDemoBatchSize',String(lastDemoBatchSize))}catch{}
-      const names=takeDemoValues(demoNameQueue,demoPlayerNames,lastDemoBatchSize,lastDemoNames);
-      const amounts=takeDemoValues(demoAmountQueue,demoEntryAmounts,lastDemoBatchSize,lastDemoAmounts);
-      lastDemoNames=names;
-      lastDemoAmounts=amounts;
-      return names.map((name,index)=>({name,amount:amounts[index],gameType:index%2===0?'LUDO':'SNAKE'}));
-    }
-    let demoBattlePairs=createDemoBattlePairs();
-    function demoBattleCard(battle){
-      const gameName=battle.gameType==='SNAKE'?'Snake Battle':'Ludo Classic';
-      return `<article class="match battle-card demo-battle-card"><div class="battle-card-top"><span class="status">DEMO · Not a live battle</span></div><div class="battle-prizes"><div class="battle-prize"><small>Entry</small><strong>₹${battle.amount.toLocaleString('en-IN')}</strong></div><div class="battle-prize-players">${battlePlayerMarkup({username:battle.name},`Demo · ${gameName}`,false,battle.amount)}<div class="battle-card-actions"><button class="btn secondary small" type="button" disabled aria-disabled="true">DEMO</button></div></div></div></article>`;
-    }
-    function demoBattlesMarkup(battles){
-      return battles.length?`<div class="demo-battles-heading"><strong>DEMO BATTLES</strong><small>${battles.length} examples · changes every 2 minutes</small></div>${battles.map(demoBattleCard).join('')}`:'';
-    }
     async function loadOpen(){
       const [openData,runningData]=await Promise.all([api('/api/matches/open?gameType=ALL'),api('/api/matches/running?gameType=ALL')]);
       const openMatches=Array.isArray(openData)?openData:openData.matches||[];
       const runningMatches=Array.isArray(runningData)?runningData:runningData.matches||[];
-      const openMarkup=[openMatches.map(m=>matchCard(m)).join(''),demoBattlesMarkup(demoBattlePairs)].filter(Boolean).join('')||'<p class="muted">Is game ke liye abhi open challenge nahi hai.</p>';
-      const homeOpenMarkup=['LUDO','SNAKE'].map(gameType=>{const gameMatches=openMatches.filter(match=>match.gameType===gameType),cards=gameMatches.length?gameMatches.map(match=>matchCard(match)).join(''):'<p class="muted">Abhi koi open battle nahi hai.</p>';return `<section class="open-battle-group">${cards}</section>`}).join('')+demoBattlesMarkup(demoBattlePairs);
+      const openMarkup=openMatches.length?openMatches.map(m=>matchCard(m)).join(''):'<p class="muted">Is game ke liye abhi open challenge nahi hai.</p>';
+      const homeOpenMarkup=['LUDO','SNAKE'].map(gameType=>{const gameMatches=openMatches.filter(match=>match.gameType===gameType),cards=gameMatches.length?gameMatches.map(match=>matchCard(match)).join(''):'<p class="muted">Abhi koi open battle nahi hai.</p>';return `<section class="open-battle-group">${cards}</section>`}).join('');
       el('openMatches').innerHTML=homeOpenMarkup;
       if(el('gameOpenMatches'))el('gameOpenMatches').innerHTML=openMarkup;
       const currentPlayerId=String(player?._id||storedUser?.id||'');
@@ -541,7 +496,7 @@
     }
     window.openMatchPage=(id,stage,showResult=false)=>{const url=new URL('/index.html',location.origin);url.searchParams.set('matchId',id);if(stage)url.searchParams.set('stage',stage);if(showResult)url.searchParams.set('showResult','1');history.pushState({matchId:id},'',url);window.openMatch(id).catch(showError)};
     window.matchApp={api,el,notify,esc,nameOf,setView,refresh,getPlayer:()=>player,getUser:()=>storedUser};
-    refresh().catch(showError);setInterval(()=>{demoBattlePairs=createDemoBattlePairs();loadOpen().catch(showError)},demoRotationMs);setInterval(()=>{if(el('view-profile').classList.contains('active'))loadWalletSummary().catch(showError)},30000);const initialMatchId=new URLSearchParams(location.search).get('matchId');if(initialMatchId)window.openMatch(initialMatchId).catch(showError);
+    refresh().catch(showError);setInterval(()=>{if(el('view-profile').classList.contains('active'))loadWalletSummary().catch(showError)},30000);const initialMatchId=new URLSearchParams(location.search).get('matchId');if(initialMatchId)window.openMatch(initialMatchId).catch(showError);
   </script>
     <script src="/match-flow.js?v=20260929-reason-required-roomcode-cancel"></script>
     <script src="/wallet-flow.js?v=20260929-winnings-only-withdrawal"></script>
