@@ -481,6 +481,13 @@
     const openDemoFirstNames=['Aarav','Vivaan','Arjun','Reyansh','Aditya','Kabir','Ishaan','Kunal','Dev','Yash','Arnav','Dhruv','Laksh','Vihaan','Samar','Krish','Atharv','Vedant','Ayush','Shiv','Parth','Abhay','Jatin','Tushar','Naman','Rishabh','Akshay','Gaurav','Anuj','Mohit','Siddharth','Rahul','Varun','Manav','Harsh','Nikhil','Omkar','Sahil','Pranav','Deepak','Ankit','Rohit','Abhishek','Vikas','Neeraj','Suresh','Rajesh','Ashok','Rakesh','Mukesh'];
     const openDemoSurnames=['Singh','Patel','Sharma','Gupta','Yadav','Khan','Mehta','Verma','Joshi','Malhotra','Chauhan','Mishra','Thakur','Kapoor','Jain','Rao','Nair','Reddy','Iyer','Das','Pillai','Roy','Bansal','Kulkarni','Choudhary','Banerjee','Bhat','Desai','Sinha','Bose','Kumar','Sheikh','Ansari','Hussain','Ali','Sethi','Gill','Chopra','Arora','Pandey','Tripathi','Saxena','Rastogi','Solanki','Modi','Dubey','Naidu','Shetty','Qureshi','Rahman'];
     const openDemoPlayerNames=Array.from({length:2000},(_,index)=>`${openDemoFirstNames[index%openDemoFirstNames.length]} ${openDemoSurnames[Math.floor(index/openDemoFirstNames.length)%openDemoSurnames.length]}`);
+    const demoDataVersion='open-demo-v20261227-2000';
+    if(localStorage.getItem('demoDataVersion')!==demoDataVersion){
+      localStorage.removeItem('openDemoNameQueue');
+      localStorage.removeItem('openDemoAmountQueue');
+      localStorage.removeItem('lastOpenDemoAmount');
+      localStorage.setItem('demoDataVersion',demoDataVersion);
+    }
     let lastDemoBatchSize=0;
     function getNextDemoBatchSize(){
       const sizes=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16];
@@ -507,7 +514,12 @@
     }
     const samplePlayerNames=['Rohan Yadav','Rohan Sharma','Aman Kapoor','Aman Verma','Karan Singh','Karan Patel','Suraj Mehta','Suraj Kumar','Vijay Yadav','Vijay Rao','Nitesh Gupta','Nitesh Mishra','Sandeep Sharma','Sandeep Singh','Vinod Patel','Vinod Kumar','Pankaj Mehta','Pankaj Verma','Ajay Yadav','Ajay Rao','Lokesh Gupta','Lokesh Sharma','Mahesh Singh','Mahesh Patel','Narendra Kumar','Narendra Mehta','Harinder Verma','Harinder Yadav','Kuldeep Singh','Kuldeep Patel','Poonam Sharma','Poonam Singh','Reena Verma','Reena Patel','Seema Yadav','Seema Gupta','Ritu Mehta','Ritu Kumar','Lata Rao','Lata Mishra'];
      const demoRotationMs=2*60*1000;
-    const openDemoEntryAmounts=[200,1400,300,6000,1200,17000,900,6200,3000,10000,1300,700,400,800,8000,250,350,450,500,600,650,750,850,1000,1100,1500,1800,2200,2500,4200,5500,6800,7000,8500,12000,15000,18000,22000,25000,30000];
+    const openDemoBaseAmounts=[200,1400,300,6000,1200,17000,900,6200,3000,10000,1300,700,400,800,8000];
+    const openDemoEntryAmounts=[...openDemoBaseAmounts];
+    for(let step=1;openDemoEntryAmounts.length<200;step+=1){
+      const amount=(step*137)%50000+200;
+      if(!openDemoEntryAmounts.includes(amount))openDemoEntryAmounts.push(amount);
+    }
     const runningDemoEntryAmounts=[250,350,450,600,800,850,1100,1250,1400,1800,2200,2600,3500,4200,5500,7000,8500,10000,12000,15000];
     const sampleAvatarPaths=['/1.png','/2.png','/3.png','/4.png','/5.png'];
     let openDemoAmountQueue=[];
