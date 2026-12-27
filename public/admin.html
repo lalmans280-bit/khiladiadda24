@@ -26,6 +26,14 @@
     .topbar .toolbar > a, .topbar .toolbar > button { min-height: 40px; padding: 10px 14px; border: 1px solid rgba(255,255,255,0.3); border-radius: 8px; font-size: 12px; font-weight: 800; text-align: center; text-transform: uppercase; }
     .topbar .toolbar > a { color: #fff; background: #2563eb; }
     .topbar-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+    .admin-notification-menu { position: relative; }
+    .admin-notification-menu summary { position: relative; min-width: 48px; height: 40px; display: grid; place-items: center; border: 1px solid rgba(255,255,255,0.3); border-radius: 8px; background: #7c3aed; cursor: pointer; list-style: none; }
+    .admin-notification-menu summary::-webkit-details-marker { display: none; }
+    .admin-notification-badge { position: absolute; top: -7px; right: -7px; min-width: 18px; height: 18px; display: grid; place-items: center; border-radius: 999px; color: #fff; background: #dc2626; font-size: 11px; font-weight: 900; }
+    .admin-notification-panel { position: absolute; top: calc(100% + 8px); right: 0; z-index: 30; width: min(340px, calc(100vw - 32px)); max-height: 420px; overflow: auto; padding: 12px; border: 1px solid rgba(255,255,255,0.16); border-radius: 10px; background: #0f172a; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+    .admin-notification-panel label { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; color: #e2e8f0; }
+    .admin-notification-panel ul { list-style: none; margin: 8px 0 0; padding: 0; }
+    .admin-notification-panel li { padding: 8px 0; border-top: 1px solid rgba(255,255,255,.08); color: #e2e8f0; font-size: 13px; }
     .topbar .topbar-actions > .top-action { min-height: 40px; padding: 10px 14px; border: 1px solid rgba(255,255,255,0.2); border-radius: 8px; color: #fff; font-size: 12px; font-weight: 800; text-align: center; text-decoration: none; text-transform: uppercase; white-space: nowrap; }
     .topbar .topbar-actions > .player-site { background: #2563eb; }
     .topbar .topbar-actions > .refresh-data { background: #059669; }
@@ -148,6 +156,16 @@
       <div class="topbar-actions">
         <a class="top-action player-site" href="/index.html" onclick="openPlayerSite(event)">PLAYER SITE</a>
         <button id="refreshAdminButton" type="button" class="top-action refresh-data" onclick="refreshAdminData()">REFRESH DATA</button>
+        <details class="admin-notification-menu" id="adminNotificationMenu">
+          <summary aria-label="Admin notifications">
+            🔔 <span id="topNotificationBadge" class="admin-notification-badge" hidden>0</span>
+          </summary>
+          <div class="admin-notification-panel">
+            <label><input id="adminVoiceAlert" type="checkbox"> Voice &amp; alert sound enabled</label>
+            <button id="testAdminVoice" type="button" class="secondary">Test alert</button>
+            <ul id="topNotificationList"><li>No new activity</li></ul>
+          </div>
+        </details>
         <button class="top-action logout" type="button" onclick="adminLogout()">LOGOUT</button>
         <details class="admin-menu">
           <summary aria-label="Admin menu">
@@ -448,6 +466,73 @@
     function escapeHtml(value) {
       return String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
     }
+
+    let adminActivityItems = [];
+    let adminAlertAudioContext = null;
+    const adminVoiceToggle = document.getElementById('adminVoiceAlert');
+    adminVoiceToggle.checked = localStorage.getItem('adminVoiceAlerts') === 'true';
+
+    function playAdminAlertTone() {
+      try {
+        adminAlertAudioContext = adminAlertAudioContext || new (window.AudioContext || window.webkitAudioContext)();
+        adminAlertAudioContext.resume();
+        const oscillator = adminAlertAudioContext.createOscillator();
+        const gain = adminAlertAudioContext.createGain();
+        oscillator.frequency.setValueAtTime(880, adminAlertAudioContext.currentTime);
+        oscillator.frequency.setValueAtTime(660, adminAlertAudioContext.currentTime + 0.12);
+        gain.gain.setValueAtTime(0.15, adminAlertAudioContext.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, adminAlertAudioContext.currentTime + 0.38);
+        oscillator.connect(gain);
+        gain.connect(adminAlertAudioContext.destination);
+        oscillator.start();
+        oscillator.stop(adminAlertAudioContext.currentTime + 0.4);
+      } catch (error) {
+        console.error('Admin alert tone failed:', error);
+      }
+    }
+
+    function speakAdminAlert(message) {
+      if (!adminVoiceToggle.checked || !('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const speech = new SpeechSynthesisUtterance(`Admin alert. ${message}`);
+      speech.lang = 'hi-IN';
+      speech.rate = 1.05;
+      speech.pitch = 1;
+      window.speechSynthesis.speak(speech);
+    }
+
+    function renderAdminActivityItems() {
+      const badge = document.getElementById('topNotificationBadge');
+      const list = document.getElementById('topNotificationList');
+      badge.hidden = adminActivityItems.length === 0;
+      badge.textContent = String(adminActivityItems.length > 99 ? '99+' : adminActivityItems.length);
+      list.innerHTML = adminActivityItems.length
+        ? adminActivityItems.slice(0, 20).map(item => `<li><strong>${escapeHtml(item.label)}</strong><br>${escapeHtml(item.message)}<br><small>${escapeHtml(item.time)}</small></li>`).join('')
+        : '<li>No new activity</li>';
+    }
+
+    function addAdminActivity(label, message, alertType = 'activity') {
+      const item = { label, message, type: alertType, time: new Date().toLocaleTimeString('en-IN') };
+      adminActivityItems.unshift(item);
+      adminActivityItems = adminActivityItems.slice(0, 50);
+      renderAdminActivityItems();
+      playAdminAlertTone();
+      speakAdminAlert(`${label}. ${message}`);
+    }
+
+    adminVoiceToggle.addEventListener('change', () => {
+      localStorage.setItem('adminVoiceAlerts', String(adminVoiceToggle.checked));
+      if (adminVoiceToggle.checked) {
+        playAdminAlertTone();
+        speakAdminAlert('Voice notifications enabled');
+      }
+    });
+    document.getElementById('testAdminVoice').addEventListener('click', () => {
+      adminVoiceToggle.checked = true;
+      localStorage.setItem('adminVoiceAlerts', 'true');
+      playAdminAlertTone();
+      speakAdminAlert('New deposit received');
+    });
 
     function adminGameTypeLabel(gameType) {
       return gameType === 'LUDO_RACE' ? 'Ludo Race' : gameType === 'POPULAR_LUDO' ? 'Popular Ludo' : gameType === 'SNAKE' ? 'Snake' : 'Ludo Classic';
@@ -1284,7 +1369,21 @@
       };
       adminSupportSocket.on('connect', registerAdminSupportSocket);
       if (adminSupportSocket.connected) registerAdminSupportSocket();
+      adminSupportSocket.on('admin_activity', activity => {
+        const labels = {
+          NEW_PLAYER: 'New player',
+          DEPOSIT: 'Deposit request',
+          KYC: 'New KYC',
+          WITHDRAWAL: 'Withdrawal request',
+          MATCH_CREATED: 'New match',
+          MATCH_RESULT: 'Match result review',
+          SUPPORT: 'Support message'
+        };
+        addAdminActivity(labels[activity?.type] || 'Admin activity', activity?.message || 'Nayi activity aayi');
+        refreshAdminData().catch(error => console.error(error));
+      });
       adminSupportSocket.on('support_message', message => {
+        addAdminActivity('Support message', `${message?.senderName || 'Player'} ne support message bheja`, 'SUPPORT');
         const refreshes = [loadAdminSupportThreads()];
         if (String(message?.userId || '') === activeSupportUserId) {
           refreshes.push(refreshAdminSupportThread());
