@@ -483,7 +483,7 @@
     const openDemoPlayerNames=Array.from({length:2000},(_,index)=>`${openDemoFirstNames[index%openDemoFirstNames.length]} ${openDemoSurnames[Math.floor(index/openDemoFirstNames.length)%openDemoSurnames.length]}`);
     let lastDemoBatchSize=0;
     function getNextDemoBatchSize(){
-      const sizes=[1,2,3,4,5,6,7,8,9,10];
+      const sizes=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16];
       const choices=sizes.filter(size=>size!==lastDemoBatchSize);
       lastDemoBatchSize=choices[Math.floor(Math.random()*choices.length)];
       return lastDemoBatchSize;
