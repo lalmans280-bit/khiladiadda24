@@ -34,6 +34,15 @@ const io = new Server(server, { cors: { origin: '*' } });
 const JWT_SECRET = process.env.JWT_SECRET || crypto.randomBytes(32).toString('hex');
 const uploadDirectory = path.join(__dirname, 'uploads');
 
+function emitAdminActivity(type, message, details = {}) {
+  io.to('support:admins').emit('admin_activity', {
+    type,
+    message,
+    details,
+    createdAt: new Date().toISOString()
+  });
+}
+
 const memoryStore = {
   users: new Map(),
   otps: new Map(),
@@ -1002,6 +1011,13 @@ app.post('/api/auth/verify-otp', async (req, res) => {
     }
     if (!user) {
       user = await createUserRecord(cleanedPhone, loginMode === 'admin' ? '' : generateRandomName(), loginMode === 'admin' ? '' : referralCode);
+      if (loginMode === 'player') {
+        emitAdminActivity('NEW_PLAYER', `${user.username || 'Naya player'} joined`, {
+          username: user.username,
+          phone: cleanedPhone,
+          userId: String(user._id)
+        });
+      }
     } else if (loginMode === 'player' && referralCode) {
       user = await linkUserToReferrer(user, referralCode);
     }
@@ -1154,6 +1170,10 @@ app.post('/api/matches/create', requireUser, async (req, res) => {
     }
 
     io.emit('match_created', match);
+    emitAdminActivity('MATCH_CREATED', `Naya ${match.gameType === 'SNAKE' ? 'Snake' : 'Ludo'} battle ₹${match.amount} entry par bana`, {
+      amount: match.amount,
+      gameType: match.gameType
+    });
     res.json({ message: 'Challenge created', match });
   } catch (err) {
     if (reservationHeld) await releaseActiveBet(userId);
@@ -1683,6 +1703,12 @@ app.post('/api/matches/submit-result', requireUser, upload.single('screenshot'),
       : finalMatch.status === 'PENDING_RESULT'
         ? 'Reports match nahi karte. Admin review ke liye bhej diye gaye hain.'
         : 'Aapka result submit ho gaya. Dusre player ke result ka wait karein.';
+    if (finalMatch.status === 'PENDING_RESULT') {
+      emitAdminActivity('MATCH_RESULT', `Naya match result admin review mein aaya — ₹${finalMatch.amount}`, {
+        matchId: String(matchId),
+        amount: finalMatch.amount
+      });
+    }
 
     res.json({
       message: isAdminVisibleCommission ? adminMessage : publicMessage,
@@ -1833,6 +1859,11 @@ app.post('/api/wallet/submit-deposit', requireUser, upload.single('screenshot'),
       utrNumber: utrNumber.trim(),
       screenshot: `uploads/${req.file.filename}`
     });
+    emitAdminActivity('DEPOSIT', `${req.user.username || 'Player'} ne ₹${depositAmount} deposit request bheji`, {
+      username: req.user.username,
+      amount: depositAmount,
+      utrNumber: utrNumber.trim()
+    });
     res.json({ message: 'Deposit request bhej di gayi hai. Admin review karega.', deposit });
   } catch (err) {
     if (err.code === 11000) {
@@ -1892,6 +1923,10 @@ app.post('/api/kyc/submit', requireUser, upload.single('aadhaarImage'), async (r
       reviewedAt: null
     };
     const kyc = existing ? await Kyc.findByIdAndUpdate(existing._id, kycData, { new: true }) : await Kyc.create(kycData);
+    emitAdminActivity('KYC', `${req.user.username || 'Player'} ne KYC submit ki`, {
+      username: req.user.username,
+      kycId: String(kyc._id)
+    });
     res.json({ message: 'KYC submit ho gaya. Admin 30 minutes ke andar verify karega.', status: kyc.status });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1961,6 +1996,11 @@ app.post('/api/wallet/withdraw', requireUser, upload.single('payoutQr'), async (
       await refundWalletEntry(userId, withdrawAmount, withdrawAmount);
       throw err;
     }
+    emitAdminActivity('WITHDRAWAL', `${req.user.username || 'Player'} ne ₹${withdrawAmount} withdrawal request bheji`, {
+      username: req.user.username,
+      amount: withdrawAmount,
+      payoutMethod
+    });
     res.json({ message: 'Withdraw request lag gayi hai', request });
   } catch (err) {
     res.status(500).json({ error: err.message });
