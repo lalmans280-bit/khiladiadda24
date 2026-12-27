@@ -484,6 +484,24 @@
     const openDemoEntryAmounts=[200,250,300,350,450,500,600,750,800,900,1000,1100,1500,1800,2200,3000,3500,4200,5000,5500,6800,7000,8500,10000,12000,15000,18000,22000,25000,30000];
     const runningDemoEntryAmounts=[250,350,450,600,800,850,1100,1250,1400,1800,2200,2600,3500,4200,5500,7000,8500,10000,12000,15000];
     const sampleAvatarPaths=['/1.png','/2.png','/3.png','/4.png','/5.png'];
+    let openDemoAmountQueue=[];
+    let lastOpenDemoAmount=null;
+    function takeOpenDemoAmounts(count){
+      if(openDemoAmountQueue.length===0){
+        const refill=[...openDemoEntryAmounts];
+        for(let index=refill.length-1;index>0;index-=1){
+          const swapIndex=Math.floor(Math.random()*(index+1));
+          [refill[index],refill[swapIndex]]=[refill[swapIndex],refill[index]];
+        }
+        if(lastOpenDemoAmount!==null&&refill.length&&refill[0]===lastOpenDemoAmount){
+          [refill[0],refill[1]]= [refill[1],refill[0]];
+        }
+        openDemoAmountQueue.push(...refill);
+      }
+      const taken=openDemoAmountQueue.splice(0,count);
+      lastOpenDemoAmount=taken[taken.length-1]||lastOpenDemoAmount;
+      return taken;
+    }
     function createSampleRunningBattles(excludedNames=[]){
       const rotationCycle=Math.floor(Date.now()/demoRotationMs);
       const eligiblePlayers=samplePlayerNames.filter(name=>!excludedNames.includes(name));
@@ -510,14 +528,10 @@
         seed=(seed*1664525+1013904223)>>>0;
         return seed/4294967296;
       };
-      const batchSize=2+Math.floor(random()*13);
+      const batchSize=2+Math.floor(random()*9);
       const rotationStart=Math.floor(random()*openDemoPlayerNames.length);
       const demoNames=Array.from({length:batchSize},(_,index)=>openDemoPlayerNames[(rotationStart+index)%openDemoPlayerNames.length]);
-      const batchAmounts=[...openDemoEntryAmounts];
-      for(let index=batchAmounts.length-1;index>0;index-=1){
-        const swapIndex=Math.floor(random()*(index+1));
-        [batchAmounts[index],batchAmounts[swapIndex]]=[batchAmounts[swapIndex],batchAmounts[index]];
-      }
+      const batchAmounts=takeOpenDemoAmounts(batchSize);
       return Array.from({length:batchSize},(_,index)=>({
         player:{name:demoNames[index],avatar:sampleAvatarPaths[index%sampleAvatarPaths.length]},
         amount:batchAmounts[index],
