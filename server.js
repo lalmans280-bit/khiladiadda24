@@ -382,7 +382,17 @@ const supportUpload = multer({
 // Middlewares
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
-app.use(express.static('public'));
+app.use(express.static('public', {
+  etag: false,
+  lastModified: false,
+  setHeaders(res, filePath) {
+    if (/\.html$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
+    }
+  }
+}));
 
 app.get('/healthz', (req, res) => {
   res.status(200).json({ status: 'ok' });
@@ -1337,6 +1347,14 @@ app.post('/api/matches/join', requireUser, async (req, res) => {
     const populatedMatch = await Match.findById(matchId)
       .populate('creator', 'username phone')
       .populate('joiner', 'username phone');
+    const joinVoiceEvent = {
+      matchId: String(populatedMatch._id),
+      joinedBy: String(userId),
+      gameType: populatedMatch.gameType
+    };
+    [populatedMatch.creator, populatedMatch.joiner].forEach(player => {
+      io.to(`player:${String(player._id)}`).emit('match_joined_voice', joinVoiceEvent);
+    });
     io.to(matchId).emit('match_updated', populatedMatch);
     res.json({ message: 'Opponent join ho gaya. Ab creator room code setup karke share karega.', match: populatedMatch });
   } catch (err) {
