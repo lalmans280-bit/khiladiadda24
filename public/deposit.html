@@ -478,7 +478,8 @@
     runningBattlesHeading.textContent='Running Battles';
     runningBattlesHeading.style.fontWeight='900';
     el('runningMatches').before(runningBattlesHeading);
-    const samplePlayerNames=['Aarav Sharma','Vivaan Verma','Aditya Singh','Arjun Patel','Ishaan Gupta','Rohan Yadav','Kabir Mehta','Reyansh Kumar','Advika Joshi','Sai Prasad','Ananya Sharma','Diya Patel','Aadhya Verma','Saanvi Gupta','Myra Singh','Kiara Nair','Isha Reddy','Pari Shah','Meera Iyer','Avni Das','Kunal Mishra','Dev Malhotra','Yash Thakur','Omkar Pawar','Manav Jain','Harsh Agarwal','Nikhil Rao','Rahul Sinha','Siddharth Bose','Varun Kapoor','Priya Menon','Kavya Kulkarni','Neha Choudhary','Riya Banerjee','Tara Bhat','Sneha Desai','Pooja Bansal','Nandini Pillai','Anika Roy','Sanjana Kulkarni'];
+    const openDemoPlayerNames=['Aarav Singh','Vivaan Patel','Arjun Sharma','Reyansh Gupta','Aditya Yadav','Kabir Khan','Ishaan Mehta','Kunal Verma','Dev Joshi','Yash Malhotra'];
+    const samplePlayerNames=['Rohan Yadav','Advika Joshi','Sai Prasad','Ananya Sharma','Diya Patel','Aadhya Verma','Saanvi Gupta','Myra Singh','Kiara Nair','Isha Reddy','Pari Shah','Meera Iyer','Avni Das','Manav Jain','Harsh Agarwal','Nikhil Rao','Rahul Sinha','Siddharth Bose','Varun Kapoor','Priya Menon','Kavya Kulkarni','Neha Choudhary','Riya Banerjee','Tara Bhat','Sneha Desai','Pooja Bansal','Nandini Pillai','Anika Roy','Sanjana Kulkarni','Omkar Pawar','Naveen Mishra','Deepak Rao','Amit Thakur','Sahil Kapoor','Pranav Nair','Tanvi Desai','Shruti Iyer','Mitali Shah','Kartik Bansal','Arnav Bose'];
     const sampleEntryAmounts=[200,900,5000,300,15000,500,300,750,6800,200,800,1000,1500];
     const sampleAvatarPaths=['/1.png','/2.png','/3.png','/4.png','/5.png'];
     function createSampleRunningBattles(excludedNames=[]){
@@ -498,7 +499,7 @@
       });
     }
     function createDemoBattlePairs(){
-      const demoNames=[...samplePlayerNames];
+      const demoNames=[...openDemoPlayerNames];
       const demoAmounts=[...sampleEntryAmounts];
       for(let index=demoNames.length-1;index>0;index-=1){const swapIndex=Math.floor(Math.random()*(index+1));[demoNames[index],demoNames[swapIndex]]=[demoNames[swapIndex],demoNames[index]]}
       for(let index=demoAmounts.length-1;index>0;index-=1){const swapIndex=Math.floor(Math.random()*(index+1));[demoAmounts[index],demoAmounts[swapIndex]]=[demoAmounts[swapIndex],demoAmounts[index]]}
