@@ -481,7 +481,13 @@
     const openDemoFirstNames=['Aarav','Vivaan','Arjun','Reyansh','Aditya','Kabir','Ishaan','Kunal','Dev','Yash','Arnav','Dhruv','Laksh','Vihaan','Samar','Krish','Atharv','Vedant','Ayush','Shiv','Parth','Abhay','Jatin','Tushar','Naman','Rishabh','Akshay','Gaurav','Anuj','Mohit','Siddharth','Rahul','Varun','Manav','Harsh','Nikhil','Omkar','Sahil','Pranav','Deepak','Ankit','Rohit','Abhishek','Vikas','Neeraj','Suresh','Rajesh','Ashok','Rakesh','Mukesh'];
     const openDemoSurnames=['Singh','Patel','Sharma','Gupta','Yadav','Khan','Mehta','Verma','Joshi','Malhotra','Chauhan','Mishra','Thakur','Kapoor','Jain','Rao','Nair','Reddy','Iyer','Das','Pillai','Roy','Bansal','Kulkarni','Choudhary','Banerjee','Bhat','Desai','Sinha','Bose','Kumar','Sheikh','Ansari','Hussain','Ali','Sethi','Gill','Chopra','Arora','Pandey','Tripathi','Saxena','Rastogi','Solanki','Modi','Dubey','Naidu','Shetty','Qureshi','Rahman'];
     const openDemoPlayerNames=Array.from({length:2000},(_,index)=>`${openDemoFirstNames[index%openDemoFirstNames.length]} ${openDemoSurnames[Math.floor(index/openDemoFirstNames.length)%openDemoSurnames.length]}`);
+    let demoRotationIndex=Number(localStorage.getItem('demoRotationIndex')||0)+1;
+    localStorage.setItem('demoRotationIndex',String(demoRotationIndex));
     let openDemoNameQueue=[];
+    try{
+      openDemoNameQueue=JSON.parse(localStorage.getItem('openDemoNameQueue')||'[]');
+      if(!Array.isArray(openDemoNameQueue))openDemoNameQueue=[];
+    }catch{openDemoNameQueue=[]}
     function takeOpenDemoNames(count){
       if(openDemoNameQueue.length===0){
         openDemoNameQueue=[...openDemoPlayerNames];
@@ -490,7 +496,9 @@
           [openDemoNameQueue[index],openDemoNameQueue[swapIndex]]=[openDemoNameQueue[swapIndex],openDemoNameQueue[index]];
         }
       }
-      return openDemoNameQueue.splice(0,count);
+      const taken=openDemoNameQueue.splice(0,count);
+      localStorage.setItem('openDemoNameQueue',JSON.stringify(openDemoNameQueue));
+      return taken;
     }
     const samplePlayerNames=['Rohan Yadav','Rohan Sharma','Aman Kapoor','Aman Verma','Karan Singh','Karan Patel','Suraj Mehta','Suraj Kumar','Vijay Yadav','Vijay Rao','Nitesh Gupta','Nitesh Mishra','Sandeep Sharma','Sandeep Singh','Vinod Patel','Vinod Kumar','Pankaj Mehta','Pankaj Verma','Ajay Yadav','Ajay Rao','Lokesh Gupta','Lokesh Sharma','Mahesh Singh','Mahesh Patel','Narendra Kumar','Narendra Mehta','Harinder Verma','Harinder Yadav','Kuldeep Singh','Kuldeep Patel','Poonam Sharma','Poonam Singh','Reena Verma','Reena Patel','Seema Yadav','Seema Gupta','Ritu Mehta','Ritu Kumar','Lata Rao','Lata Mishra'];
      const demoRotationMs=2*60*1000;
@@ -499,6 +507,11 @@
     const sampleAvatarPaths=['/1.png','/2.png','/3.png','/4.png','/5.png'];
     let openDemoAmountQueue=[];
     let lastOpenDemoAmount=null;
+    try{
+      openDemoAmountQueue=JSON.parse(localStorage.getItem('openDemoAmountQueue')||'[]');
+      lastOpenDemoAmount=Number(localStorage.getItem('lastOpenDemoAmount'))||null;
+      if(!Array.isArray(openDemoAmountQueue))openDemoAmountQueue=[];
+    }catch{openDemoAmountQueue=[]}
     function takeOpenDemoAmounts(count){
       const taken=[];
       while(taken.length<count){
@@ -517,6 +530,8 @@
         if(next!==undefined&&taken.indexOf(next)===-1)taken.push(next);
       }
       lastOpenDemoAmount=taken[taken.length-1]||lastOpenDemoAmount;
+      localStorage.setItem('openDemoAmountQueue',JSON.stringify(openDemoAmountQueue));
+      localStorage.setItem('lastOpenDemoAmount',String(lastOpenDemoAmount||''));
       return taken;
     }
     function createSampleRunningBattles(excludedNames=[]){
@@ -539,9 +554,8 @@
       });
     }
     function createDemoBattlePairs(){
-      const rotationCycle=Math.floor(Date.now()/demoRotationMs);
-      const variableBatchSizes=[10,3,6,8,2,9,7,5,4];
-      const batchSize=variableBatchSizes[rotationCycle%variableBatchSizes.length];
+      const variableBatchSizes=[3,6,8,2,9,7,5,4,10];
+      const batchSize=variableBatchSizes[demoRotationIndex%variableBatchSizes.length];
       const demoNames=takeOpenDemoNames(batchSize);
       const batchAmounts=takeOpenDemoAmounts(batchSize);
       return Array.from({length:batchSize},(_,index)=>({
@@ -736,6 +750,8 @@
       el('mySampleRunningMatches').innerHTML = sampleMarkup;
     }
     function rotateDemoBattlePlayers(){
+      demoRotationIndex+=1;
+      localStorage.setItem('demoRotationIndex',String(demoRotationIndex));
       demoBattlePairs=createDemoBattlePairs();
       sampleRunningBattles=createSampleRunningBattles(demoBattlePairs.map(({player})=>player.name));
       renderDemoBattles();
