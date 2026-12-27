@@ -485,10 +485,11 @@
     try{
       demoBatchQueue=JSON.parse(localStorage.getItem('demoBatchQueue')||'[]');
       if(!Array.isArray(demoBatchQueue))demoBatchQueue=[];
+      demoBatchQueue=demoBatchQueue.filter(size=>Number.isInteger(size)&&size>=2&&size<=9);
     }catch{demoBatchQueue=[]}
     function getNextDemoBatchSize(){
       if(demoBatchQueue.length===0){
-        demoBatchQueue=[2,3,4,5,6,7,8,9,10];
+        demoBatchQueue=[2,3,4,5,6,7,8,9];
         for(let index=demoBatchQueue.length-1;index>0;index-=1){
           const swapIndex=Math.floor(Math.random()*(index+1));
           [demoBatchQueue[index],demoBatchQueue[swapIndex]]=[demoBatchQueue[swapIndex],demoBatchQueue[index]];
